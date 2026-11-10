@@ -25,19 +25,38 @@ public final class WorkshopPayCalculator {
     }
 
     public static BigDecimal measure(List<SaleOrderItem> items, WorkshopPayBasis basis) {
+        return measure(items, basis, null);
+    }
+
+    public static BigDecimal measure(List<SaleOrderItem> items, WorkshopPayBasis basis, String workshopName) {
         if (items == null || basis == null || basis == WorkshopPayBasis.PERCENT) {
             return BigDecimal.ZERO;
         }
         BigDecimal total = BigDecimal.ZERO;
         for (SaleOrderItem item : items) {
-            total = total.add(lineMeasure(item, basis));
+            total = total.add(lineMeasure(item, basis, workshopName));
         }
         return total.setScale(MEASURE_SCALE, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal lineMeasure(SaleOrderItem item, WorkshopPayBasis basis) {
+        return lineMeasure(item, basis, null);
+    }
+
+    private static BigDecimal lineMeasure(SaleOrderItem item, WorkshopPayBasis basis, String workshopName) {
         if (item == null) {
             return BigDecimal.ZERO;
+        }
+        if (item.getFormula() != null && item.getPackageMeters() != null) {
+            if (basis == WorkshopPayBasis.SQUARE_METER && item.getWidth() != null && item.getHeight() != null && item.getCount() != null) {
+                return item.getWidth().multiply(item.getHeight()).multiply(item.getCount())
+                        .divide(CM2_IN_M2, MEASURE_SCALE, RoundingMode.HALF_UP);
+            }
+            boolean cutting = workshopName != null && workshopName.toLowerCase().contains("kes");
+            if (cutting && item.getGlassLayers() != null && item.getGlassLayers() > 0) {
+                return item.getPackageMeters().multiply(BigDecimal.valueOf(item.getGlassLayers()));
+            }
+            return item.getPackageMeters();
         }
         Goods goods = item.getGoods();
         if (goods == null || goods.getType() != Type.WINDOW) {
@@ -59,6 +78,9 @@ public final class WorkshopPayCalculator {
                 .multiply(BigDecimal.valueOf(2))
                 .divide(CM_IN_M, MEASURE_SCALE, RoundingMode.HALF_UP)
                 .multiply(pieces);
+        if (basis == WorkshopPayBasis.PERIMETER && item.glassPackage()) {
+            return item.packageMeters();
+        }
         return perimeterMeters;
     }
 }

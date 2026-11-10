@@ -34,6 +34,9 @@ public class PaymentResponse {
     @Schema(description = "Sale order ID", example = "1")
     private Long saleOrderId;
 
+    @Schema(description = "Ko‘rinadigan ish nomeri, masalan 1/26", example = "1/26")
+    private String orderNumber;
+
     @Schema(description = "Qaytarilayotgan asl to'lov ID si")
     private Long refundOfId;
 

@@ -1,6 +1,80 @@
 <template>
   <div class="cbv">
     <p v-if="layout.unplaced.length" class="cbv-warn">{{ t('cutEditor.unplaced', { n: layout.unplaced.length }) }}</p>
+    <div v-if="materialList.length" class="cbv-sheet-list" :class="{ open: showListFilters }">
+      <div class="cbv-sheet-list-head">
+        <h4 class="cbv-sheet-list-title">{{ t('cutEditor.materialListTitle', { n: filteredTotal }) }}</h4>
+        <button
+          type="button"
+          class="cbv-icon-btn"
+          :class="{ active: showListFilters || listFilter !== 'all' || !!listQuery.trim() }"
+          :title="t('common.filter')"
+          :aria-pressed="showListFilters"
+          @click="showListFilters = !showListFilters"
+        >
+          <ListFilter class="h-4 w-4" />
+        </button>
+      </div>
+      <template v-if="showListFilters">
+        <div class="cbv-sheet-list-panel">
+          <input
+            v-model="listQuery"
+            type="search"
+            class="cbv-sheet-list-search"
+            :placeholder="t('cutEditor.materialListSearch')"
+          />
+          <div class="cbv-sheet-list-filters" role="group" :aria-label="t('cutEditor.materialListFilter')">
+            <button
+              type="button"
+              class="cbv-filter-btn"
+              :class="{ active: listFilter === 'all' }"
+              @click="listFilter = 'all'"
+            >
+              {{ t('cutEditor.materialFilterAll') }}
+            </button>
+            <button
+              type="button"
+              class="cbv-filter-btn"
+              :class="{ active: listFilter === 'sheet' }"
+              @click="listFilter = 'sheet'"
+            >
+              {{ t('cutEditor.materialFilterSheets', { n: sheetTotal }) }}
+            </button>
+            <button
+              type="button"
+              class="cbv-filter-btn"
+              :class="{ active: listFilter === 'stock' }"
+              @click="listFilter = 'stock'"
+            >
+              {{ t('cutEditor.materialFilterStock', { n: stockTotal }) }}
+            </button>
+          </div>
+        </div>
+        <div v-if="filteredMaterialList.length" class="cbv-sheet-list-cols">
+          <div v-if="filteredSheets.length && listFilter !== 'stock'" class="cbv-sheet-list-col">
+            <h5 class="cbv-sheet-list-col-title">{{ t('cutEditor.materialFilterSheets', { n: filteredSheetsTotal }) }}</h5>
+            <ol class="cbv-sheet-list-ol">
+              <li v-for="(row, i) in filteredSheets" :key="`sheet-${row.name}-${row.w}x${row.h}-${i}`">
+                <span class="cbv-sheet-list-name">{{ row.name || t('cutEditor.sheetKind') }}</span>
+                <span class="cbv-sheet-list-size">{{ fmt(row.w) }}×{{ fmt(row.h) }}</span>
+                <span class="cbv-sheet-list-qty">— {{ t('cutEditor.sheetListQty', { n: row.qty }) }}</span>
+              </li>
+            </ol>
+          </div>
+          <div v-if="filteredStock.length && listFilter !== 'sheet'" class="cbv-sheet-list-col">
+            <h5 class="cbv-sheet-list-col-title stock">{{ t('cutEditor.materialFilterStock', { n: filteredStockTotal }) }}</h5>
+            <ol class="cbv-sheet-list-ol">
+              <li v-for="(row, i) in filteredStock" :key="`stock-${row.name}-${row.w}x${row.h}-${i}`">
+                <span class="cbv-sheet-list-name">{{ row.name || t('cutEditor.stockKind') }}</span>
+                <span class="cbv-sheet-list-size">{{ fmt(row.w) }}×{{ fmt(row.h) }}</span>
+                <span class="cbv-sheet-list-qty">— {{ t('cutEditor.sheetListQty', { n: row.qty }) }}</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+        <p v-else class="cbv-sheet-list-empty">{{ t('cutEditor.materialListEmpty') }}</p>
+      </template>
+    </div>
     <div class="cbv-grid">
       <section v-for="(board, bi) in layout.boards" :key="board.id" class="cbv-sheet">
         <div class="cbv-head">
@@ -14,7 +88,13 @@
           <span class="cbv-chip scrap">{{ t('cutEditor.scrapArea', { area: m2(freeArea(board, false)), pct: shareOf(freeArea(board, false), board.w * board.h) }) }}</span>
         </div>
         <div class="cbv-frame">
-          <svg class="cbv-svg" :viewBox="`0 0 ${board.w} ${board.h}`" preserveAspectRatio="xMinYMin meet" @mouseleave="hover = null">
+          <svg
+            class="cbv-svg"
+            :style="boardSvgStyle(board)"
+            :viewBox="`0 0 ${board.w} ${board.h}`"
+            preserveAspectRatio="xMinYMin meet"
+            @mouseleave="hover = null"
+          >
             <rect class="cbv-bg" x="0" y="0" :width="board.w" :height="board.h" />
             <g
               v-for="(free, fi) in freeOf(board)"
@@ -51,9 +131,9 @@
               >{{ fmt(part.w) }}×{{ fmt(part.h) }}</text>
             </g>
           </svg>
-          <span class="cbv-dim-h">{{ fmt(board.h) }}</span>
+          <span class="cbv-dim-h">{{ t('cutEditor.dimHeight', { n: fmt(board.h) }) }}</span>
         </div>
-        <div class="cbv-dim-w">{{ fmt(board.w) }} sm</div>
+        <div class="cbv-dim-w">{{ t('cutEditor.dimWidth', { n: fmt(board.w) }) }}</div>
       </section>
     </div>
     <div v-if="hover" class="cbv-tip" :style="{ left: `${hover.x + 14}px`, top: `${hover.y + 14}px` }">
@@ -66,6 +146,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { ListFilter } from 'lucide-vue-next'
 import { freeRects, PART_PALETTE, usage, type EdBoard, type EdLayout, type FreeRect, type Rect } from './manualCut'
 
 const props = defineProps<{
@@ -78,6 +159,60 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const hover = ref<{ x: number; y: number; title: string; sub: string } | null>(null)
+const listFilter = ref<'all' | 'sheet' | 'stock'>('all')
+const listQuery = ref('')
+const showListFilters = ref(false)
+
+type MaterialRow = { group: 'sheet' | 'stock'; name: string; w: number; h: number; qty: number }
+
+/** Butun listlar + ombor qoldiq o‘lchamlari — guruhlangan ro‘yxat. */
+const materialList = computed(() => {
+  const map = new Map<string, MaterialRow>()
+  for (const board of props.layout.boards) {
+    if (!board.parts.length) continue
+    const group: 'sheet' | 'stock' = board.kind === 'sheet' ? 'sheet' : 'stock'
+    const key = `${group}|${board.name || ''}|${board.w}x${board.h}`
+    const prev = map.get(key)
+    if (prev) prev.qty += 1
+    else map.set(key, { group, name: board.name || '', w: board.w, h: board.h, qty: 1 })
+  }
+  return [...map.values()].sort((a, b) => {
+    if (a.group !== b.group) return a.group === 'sheet' ? -1 : 1
+    const byName = a.name.localeCompare(b.name, 'uz')
+    if (byName) return byName
+    return b.w * b.h - a.w * a.h
+  })
+})
+const sheetTotal = computed(() => materialList.value.filter((r) => r.group === 'sheet').reduce((sum, r) => sum + r.qty, 0))
+const stockTotal = computed(() => materialList.value.filter((r) => r.group === 'stock').reduce((sum, r) => sum + r.qty, 0))
+const filteredMaterialList = computed(() => {
+  const q = listQuery.value.trim().toLowerCase().replace(/\s+/g, '')
+  return materialList.value.filter((row) => {
+    if (listFilter.value === 'sheet' && row.group !== 'sheet') return false
+    if (listFilter.value === 'stock' && row.group !== 'stock') return false
+    if (!q) return true
+    const hay = `${row.name}${row.w}x${row.h}${row.w}*${row.h}`.toLowerCase().replace(/\s+/g, '')
+    return hay.includes(q)
+  })
+})
+const filteredSheets = computed(() => filteredMaterialList.value.filter((r) => r.group === 'sheet'))
+const filteredStock = computed(() => filteredMaterialList.value.filter((r) => r.group === 'stock'))
+const filteredSheetsTotal = computed(() => filteredSheets.value.reduce((sum, row) => sum + row.qty, 0))
+const filteredStockTotal = computed(() => filteredStock.value.reduce((sum, row) => sum + row.qty, 0))
+const filteredTotal = computed(() => filteredMaterialList.value.reduce((sum, row) => sum + row.qty, 0))
+
+/** Eng katta varaq eniga nisbatan: kichik qoldiqlar to‘liq katak kengligiga cho‘zilmasin. */
+const maxBoardWidth = computed(() =>
+  Math.max(1, ...props.layout.boards.map((b) => Number(b.w) || 0)),
+)
+
+function boardSvgStyle(board: EdBoard) {
+  const w = Number(board.w) || 1
+  const ratio = Math.min(1, w / maxBoardWidth.value)
+  // Kichik qoldiq ~50–70%, to‘liq list 100% — o‘rtacha ko‘rinish
+  const pct = Math.round(48 + ratio * 52)
+  return { width: `${pct}%` }
+}
 
 const freeByBoard = computed(() => {
   const map = new Map<string, FreeRect[]>()
@@ -137,6 +272,180 @@ function show(e: MouseEvent, title: string, sub: string) {
 
 <style scoped>
 .cbv-warn { margin-bottom: 0.75rem; font-size: 0.875rem; color: #b54708; }
+.cbv-sheet-list {
+  margin-bottom: 1rem;
+  border: 1px solid #e4e7ec;
+  border-radius: 0.5rem;
+  background: #f9fafb;
+  padding: 0.55rem 0.85rem;
+}
+.cbv-sheet-list.open { padding-bottom: 0.75rem; }
+.cbv-sheet-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.cbv-sheet-list.open .cbv-sheet-list-head { margin-bottom: 0.5rem; }
+.cbv-sheet-list-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1d2939;
+}
+.cbv-icon-btn {
+  display: inline-flex;
+  height: 2rem;
+  width: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  border: 1px solid #d0d5dd;
+  background: #fff;
+  color: #667085;
+}
+.cbv-icon-btn.active {
+  border-color: #465fff;
+  background: #eff4ff;
+  color: #465fff;
+}
+.cbv-sheet-list-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+.cbv-sheet-list-search {
+  height: 2rem;
+  width: 12rem;
+  min-width: 9rem;
+  flex: 0 1 12rem;
+  border-radius: 0.45rem;
+  border: 1px solid #d0d5dd;
+  background: #fff;
+  padding: 0 0.65rem;
+  font-size: 0.8125rem;
+  color: #344054;
+  outline: none;
+}
+.cbv-sheet-list-search:focus {
+  border-color: #465fff;
+  box-shadow: 0 0 0 2px rgb(70 95 255 / 15%);
+}
+.cbv-sheet-list-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.cbv-filter-btn {
+  height: 1.75rem;
+  border-radius: 999px;
+  border: 1px solid #d0d5dd;
+  background: #fff;
+  padding: 0 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #667085;
+}
+.cbv-filter-btn.active {
+  border-color: #465fff;
+  background: #eff4ff;
+  color: #465fff;
+}
+.cbv-sheet-list-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  align-items: start;
+}
+@media (max-width: 700px) {
+  .cbv-sheet-list-cols { grid-template-columns: minmax(0, 1fr); }
+}
+.cbv-sheet-list-col {
+  min-width: 0;
+  border: 1px solid #e4e7ec;
+  border-radius: 0.45rem;
+  background: #fff;
+  padding: 0.55rem 0.65rem;
+}
+.cbv-sheet-list-col-title {
+  margin: 0 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #3538cd;
+}
+.cbv-sheet-list-col-title.stock { color: #067647; }
+.cbv-sheet-list-ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 12rem;
+  overflow: auto;
+}
+.cbv-sheet-list-ol li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  color: #344054;
+}
+.cbv-sheet-list-name { font-weight: 600; color: #101828; }
+.cbv-sheet-list-size { color: #475467; font-variant-numeric: tabular-nums; }
+.cbv-sheet-list-qty {
+  color: #667085;
+  font-weight: 500;
+}
+.cbv-sheet-list-empty {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #98a2b3;
+}
+:global(html.dark) .cbv-sheet-list { border-color: #344054; background: #1f242f; }
+:global(html.dark) .cbv-sheet-list-title,
+:global(html.dark) .cbv-sheet-list-name { color: rgba(255, 255, 255, 0.9); }
+:global(html.dark) .cbv-icon-btn {
+  border-color: #344054;
+  background: #111827;
+  color: #98a2b3;
+}
+:global(html.dark) .cbv-icon-btn.active {
+  border-color: #465fff;
+  background: rgb(70 95 255 / 15%);
+  color: #9cb0ff;
+}
+:global(html.dark) .cbv-sheet-list-search {
+  border-color: #344054;
+  background: #111827;
+  color: rgba(255, 255, 255, 0.9);
+}
+:global(html.dark) .cbv-filter-btn {
+  border-color: #344054;
+  background: #111827;
+  color: #98a2b3;
+}
+:global(html.dark) .cbv-filter-btn.active {
+  border-color: #465fff;
+  background: rgb(70 95 255 / 15%);
+  color: #9cb0ff;
+}
+:global(html.dark) .cbv-sheet-list-col {
+  border-color: #344054;
+  background: #111827;
+}
+:global(html.dark) .cbv-sheet-list-col-title { color: #9cb0ff; }
+:global(html.dark) .cbv-sheet-list-col-title.stock { color: #6ce9a6; }
+:global(html.dark) .cbv-sheet-list-ol li { color: #d0d5dd; }
+:global(html.dark) .cbv-sheet-list-size,
+:global(html.dark) .cbv-sheet-list-qty { color: #98a2b3; }
 .cbv-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -160,7 +469,15 @@ function show(e: MouseEvent, title: string, sub: string) {
 .cbv-chip.useful { background: #ecfdf3; color: #067647; }
 .cbv-chip.scrap { background: #fef3f2; color: #b42318; }
 .cbv-frame { display: flex; align-items: center; gap: 0.25rem; }
-.cbv-svg { display: block; width: 100%; height: auto; min-width: 0; box-shadow: 0 1px 3px rgb(16 24 40 / 12%); }
+.cbv-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: 16rem;
+  min-width: 0;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 12%);
+}
 .cbv-bg { fill: #fff; }
 .cbv-part rect { stroke: #475467; stroke-width: 1; }
 .cbv-part:hover rect { stroke: #2563eb; stroke-width: 2; filter: brightness(0.94); }

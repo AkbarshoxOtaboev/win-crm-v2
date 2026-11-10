@@ -156,7 +156,7 @@
           </div>
           <label v-if="periodMode === 'day'" class="lbl-block filter-date">
             {{ t('common.date') }}
-            <input v-model="dayValue" type="date" class="field field-plain" @change="onPeriodValueChange" />
+            <DateField v-model="dayValue" class="field field-plain" @change="onPeriodValueChange" />
           </label>
           <label v-else-if="periodMode === 'month'" class="lbl-block filter-date">
             {{ t('common.date') }}
@@ -168,23 +168,11 @@
           </label>
           <label class="lbl-block filter-date">
             {{ t('common.from') }}
-            <input
-              v-model="filterFrom"
-              type="date"
-              :max="filterTo || undefined"
-              class="field field-plain"
-              @change="onManualDateChange"
-            />
+            <DateField v-model="filterFrom" :max="filterTo || undefined" class="field field-plain" @change="onManualDateChange" />
           </label>
           <label class="lbl-block filter-date">
             {{ t('common.to') }}
-            <input
-              v-model="filterTo"
-              type="date"
-              :min="filterFrom || undefined"
-              class="field field-plain"
-              @change="onManualDateChange"
-            />
+            <DateField v-model="filterTo" :min="filterFrom || undefined" class="field field-plain" @change="onManualDateChange" />
           </label>
           <div class="filter-currency">
             <span class="lbl-block-label">{{ t('expenses.currencyLabel') }}</span>
@@ -471,7 +459,7 @@
               </div>
               <div class="relative">
                 <CalendarDays class="field-icon" />
-                <input id="expense-date" v-model="expenseForm.expenseDate" type="date" required class="field field-with-icon" />
+                <DateField id="expense-date" v-model="expenseForm.expenseDate" required class="field field-with-icon" />
               </div>
             </div>
           </div>
@@ -545,6 +533,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {

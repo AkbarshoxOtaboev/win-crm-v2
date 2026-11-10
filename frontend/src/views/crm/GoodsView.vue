@@ -276,11 +276,11 @@
           <div v-if="form.type === 'WINDOW'" class="grid grid-cols-2 gap-3">
             <div>
               <label class="lbl">{{ t('goods.widthCm') }} *</label>
-              <input v-model.number="form.width" type="number" min="0.1" step="0.1" required class="field" placeholder="120" />
+              <input v-model.number="form.width" type="number" min="1" step="1" required class="field" placeholder="120" />
             </div>
             <div>
               <label class="lbl">{{ t('goods.heightCm') }} *</label>
-              <input v-model.number="form.height" type="number" min="0.1" step="0.1" required class="field" placeholder="150" />
+              <input v-model.number="form.height" type="number" min="1" step="1" required class="field" placeholder="150" />
             </div>
             <div>
               <label class="lbl">{{ t('goods.thicknessMm') }} *</label>
@@ -341,7 +341,7 @@
             <input :key="fileInputKey" type="file" accept="image/*" class="field" @change="onFile" />
           </div>
           <div class="flex justify-end gap-2">
-            <button type="button" class="ghost" @click="modalOpen = false">{{ t('common.cancel') }}</button>
+            <button type="button" class="ghost" @click="onCancelModal">{{ t('common.cancel') }}</button>
             <button type="submit" class="btn" :disabled="saving">{{ saving ? '...' : t('common.save') }}</button>
           </div>
         </form>
@@ -368,8 +368,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import RowActions from '@/components/crm/RowActions.vue'
@@ -404,6 +405,8 @@ import { money } from '@/utils/format'
 import { BASE_CURRENCY, moneyIn } from '@/utils/currency'
 
 const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const { writeBlocked } = useFilialScope()
 
 const tab = ref<'goods' | 'groups' | 'categories' | 'units'>('goods')
@@ -598,6 +601,41 @@ function openCreate() {
   modalOpen.value = true
 }
 
+const returnTo = computed(() => {
+  const value = route.query.return
+  return typeof value === 'string' && value.startsWith('/') ? value : ''
+})
+
+function clearCreateQuery() {
+  if (route.query.create == null) return
+  const nextQuery = { ...route.query }
+  delete nextQuery.create
+  void router.replace({ path: route.path, query: nextQuery })
+}
+
+async function openCreateFromQuery() {
+  if (route.query.create !== '1') return
+  openCreate()
+  clearCreateQuery()
+}
+
+function goBackToReturn(goodsId?: number) {
+  if (!returnTo.value) return false
+  try {
+    const url = new URL(returnTo.value, window.location.origin)
+    if (goodsId && goodsId > 0) url.searchParams.set('selectGoods', String(goodsId))
+    void router.push(`${url.pathname}${url.search}${url.hash}`)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function onCancelModal() {
+  modalOpen.value = false
+  if (!editingId.value) goBackToReturn()
+}
+
 function openEdit(g: Goods) {
   editingId.value = g.id
   let minPieces: string | number = ''
@@ -674,10 +712,17 @@ async function onSubmit() {
       return
     }
     const fd = buildFormData()
-    if (editingId.value) await updateGoods(editingId.value, fd)
-    else await createGoods(fd)
-    modalOpen.value = false
-    await load()
+    if (editingId.value) {
+      await updateGoods(editingId.value, fd)
+      modalOpen.value = false
+      await load()
+    } else {
+      const created = await createGoods(fd)
+      modalOpen.value = false
+      const createdId = Number(created.data?.id || 0)
+      if (goBackToReturn(createdId)) return
+      await load()
+    }
   } catch (e) {
     formError.value = formatApiError(e, t('common.saveError'))
   } finally {
@@ -831,7 +876,16 @@ async function onUnitStatus(u: UnitType) {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  await openCreateFromQuery()
+})
+watch(
+  () => route.query.create,
+  (value) => {
+    if (value === '1') void openCreateFromQuery()
+  },
+)
 onBeforeUnmount(revokeLocalPreview)
 </script>
 

@@ -27,6 +27,9 @@ public class SaleOrderItemResponse {
     @Schema(description = "Sale Order ID", example = "1")
     private Long saleOrderId;
 
+    @Schema(description = "Ko‘rinadigan ish nomeri, masalan 1/26", example = "1/26")
+    private String orderNumber;
+
     @Schema(description = "Client ID", example = "1")
     private Long clientId;
 
@@ -71,6 +74,24 @@ public class SaleOrderItemResponse {
 
     @Schema(description = "Kesish kategoriyasi")
     private Long cutCategoryId;
+
+    @Schema(description = "Steklo paket qavati: 2 yoki 3. Null — oddiy kesish")
+    private Integer glassLayers;
+
+    @Schema(description = "Steklo paket: distansion ramka kengligi, mm")
+    private Integer spacerWidthMm;
+
+    @Schema(description = "Steklo paket: germetik chuqurligi a, mm")
+    private Integer sealantDepthMm;
+
+    private Long formulaId;
+    private String formulaName;
+    private BigDecimal packageMeters;
+    private BigDecimal meterPrice;
+    private BigDecimal glassAmount;
+    private BigDecimal assemblyAmount;
+    private BigDecimal glassThicknessMm;
+    private String priceNote;
 
     @Schema(description = "Product arrival date and time")
     private LocalDateTime arrivalDate;

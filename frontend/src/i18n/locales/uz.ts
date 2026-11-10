@@ -10,6 +10,8 @@ export default {
     clients: 'Mijozlar',
     employees: 'Xodimlar',
     goods: 'Mahsulotlar',
+    steklopaketFormulas: 'Steklopaket formulalari',
+    steklopaketTariffs: 'Steklopaket tariflari',
     warehouseMenu: 'Ombor',
     warehouseDashboard: 'Ombor bosh sahifa',
     inbound: 'Kirim buyurtmalari',

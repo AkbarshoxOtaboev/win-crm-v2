@@ -3,8 +3,8 @@
     <PageBreadcrumb :pageTitle="t('nav.fxDifference')" />
 
     <div class="mb-4 flex flex-wrap items-center gap-2">
-      <input v-model="startDate" type="date" class="field" @change="load" />
-      <input v-model="endDate" type="date" class="field" @change="load" />
+      <DateField v-model="startDate" class="field" @change="load" />
+      <DateField v-model="endDate" class="field" @change="load" />
     </div>
 
     <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">{{ t('fxDifference.hint') }}</p>
@@ -60,7 +60,7 @@
                 <span v-else>—</span>
               </td>
               <td class="td whitespace-nowrap">
-                <router-link :to="`/sales/${r.saleOrderId}`" class="text-brand-500 hover:underline">#{{ r.saleOrderId }}</router-link>
+                <router-link :to="`/sales/${r.saleOrderId}`" class="text-brand-500 hover:underline">{{ r.orderNumber || r.saleOrderId }}</router-link>
                 <div class="text-xs text-gray-500">{{ formatDate(r.orderDate) }}</div>
               </td>
               <td class="td text-right whitespace-nowrap">{{ moneyIn(r.appliedAmount, r.debtCurrency, som) }}</td>
@@ -82,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdminLayout from '@/components/layout/AdminLayout.vue'

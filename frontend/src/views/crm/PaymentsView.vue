@@ -86,23 +86,11 @@
           </label>
           <label class="lbl-block filter-date">
             {{ t('common.from') }}
-            <input
-              v-model="filterFrom"
-              type="date"
-              :max="filterTo || undefined"
-              class="field field-plain"
-              @change="loadPayments"
-            />
+            <DateField v-model="filterFrom" :max="filterTo || undefined" class="field field-plain" @change="loadPayments" />
           </label>
           <label class="lbl-block filter-date">
             {{ t('common.to') }}
-            <input
-              v-model="filterTo"
-              type="date"
-              :min="filterFrom || undefined"
-              class="field field-plain"
-              @change="loadPayments"
-            />
+            <DateField v-model="filterTo" :min="filterFrom || undefined" class="field field-plain" @change="loadPayments" />
           </label>
           <label class="lbl-block filter-type">
             {{ t('common.type') }}
@@ -203,7 +191,7 @@
                   v-if="p.saleOrderId"
                   class="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-600 dark:bg-brand-500/10 dark:text-brand-400"
                 >
-                  #{{ p.saleOrderId }}
+                  {{ p.orderNumber || p.saleOrderId }}
                 </span>
                 <router-link
                   v-else-if="p.clientId"
@@ -692,6 +680,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'

@@ -3,16 +3,8 @@
     <PageBreadcrumb :pageTitle="t('nav.warehouseDashboard')" />
 
     <div class="mb-4 flex flex-wrap items-center gap-2">
-      <input
-        v-model="startDate"
-        type="date"
-        class="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90"
-      />
-      <input
-        v-model="endDate"
-        type="date"
-        class="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90"
-      />
+      <DateField v-model="startDate" class="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90" />
+      <DateField v-model="endDate" class="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm dark:border-gray-700 dark:text-white/90" />
       <DateRangePresets v-model:start="startDate" v-model:end="endDate" />
       <button
         type="button"
@@ -179,6 +171,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdminLayout from '@/components/layout/AdminLayout.vue'

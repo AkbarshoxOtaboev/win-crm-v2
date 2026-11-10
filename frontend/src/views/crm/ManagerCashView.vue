@@ -93,11 +93,11 @@
         <div class="flex flex-wrap items-end gap-3">
           <label class="lbl">
             {{ t('common.from') }}
-            <input v-model="fromDate" type="date" class="field" />
+            <DateField v-model="fromDate" class="field" />
           </label>
           <label class="lbl">
             {{ t('common.to') }}
-            <input v-model="toDate" type="date" class="field" />
+            <DateField v-model="toDate" class="field" />
           </label>
           <DateRangePresets v-model:start="fromDate" v-model:end="toDate" />
         </div>
@@ -197,6 +197,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Coins, DollarSign, Landmark, RefreshCw } from 'lucide-vue-next'

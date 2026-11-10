@@ -10,6 +10,8 @@ export default {
     clients: 'Клиенты',
     employees: 'Сотрудники',
     goods: 'Товары',
+    steklopaketFormulas: 'Формулы стеклопакета',
+    steklopaketTariffs: 'Тарифы стеклопакета',
     warehouseMenu: 'Склад',
     warehouseDashboard: 'Склад — главная',
     inbound: 'Приходные заказы',

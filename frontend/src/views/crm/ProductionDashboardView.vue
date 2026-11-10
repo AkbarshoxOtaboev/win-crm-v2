@@ -24,11 +24,11 @@
           </select>
           <label class="filter-date">
             <span>{{ t('common.from') }}</span>
-            <input v-model="fromDate" type="date" class="field" :max="toDate || undefined" @change="load" />
+            <DateField v-model="fromDate" class="field" :max="toDate || undefined" @change="load" />
           </label>
           <label class="filter-date">
             <span>{{ t('common.to') }}</span>
-            <input v-model="toDate" type="date" class="field" :min="fromDate || undefined" @change="load" />
+            <DateField v-model="toDate" class="field" :min="fromDate || undefined" @change="load" />
           </label>
           <button
             type="button"
@@ -158,6 +158,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { FilterX, RefreshCw } from 'lucide-vue-next'

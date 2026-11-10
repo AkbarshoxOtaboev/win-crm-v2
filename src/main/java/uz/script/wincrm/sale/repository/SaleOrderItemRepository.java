@@ -83,7 +83,7 @@ public interface SaleOrderItemRepository extends JpaRepository<SaleOrderItem, Lo
      * row: goodsId, goodsName, groupId, groupName, currency, exchangeRate, orderDay, SUM(count), SUM(count*price)
      */
     @Query("SELECT g.id, g.name, gg.id, gg.name, so.currency, so.exchangeRate, CAST(so.orderDate AS LocalDate), " +
-            "SUM(soi.count), SUM(soi.count * soi.priceSelling) " +
+            "SUM(soi.count), SUM(CASE WHEN soi.formula IS NOT NULL THEN COALESCE(soi.glassAmount, 0) + COALESCE(soi.assemblyAmount, 0) ELSE soi.count * soi.priceSelling END) " +
             "FROM SaleOrderItem soi JOIN soi.saleOrder so JOIN soi.goods g LEFT JOIN g.goodsGroup gg " +
             "WHERE soi.arrivalDate BETWEEN :startDate AND :endDate " +
             "AND so.status <> 'DELETED' " +

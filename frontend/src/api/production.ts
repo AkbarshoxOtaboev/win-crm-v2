@@ -38,6 +38,10 @@ export interface ProductionOrderItem {
   pieces?: number
   cutKerfMm?: number | null
   cutAllowRotate?: boolean | null
+  glassLayers?: number | null
+  formula?: string | null
+  cutSheets?: number | null
+  packageMeters?: number | null
 }
 
 export interface ProductionOrderImage {

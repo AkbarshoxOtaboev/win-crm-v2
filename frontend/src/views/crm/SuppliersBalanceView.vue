@@ -169,11 +169,11 @@
           </label>
           <label class="lbl">
             {{ t('suppliersBalance.fromDate') }}
-            <input v-model="paymentFilter.from" type="date" class="field" @change="loadPayments" />
+            <DateField v-model="paymentFilter.from" class="field" @change="loadPayments" />
           </label>
           <label class="lbl">
             {{ t('suppliersBalance.toDate') }}
-            <input v-model="paymentFilter.to" type="date" class="field" @change="loadPayments" />
+            <DateField v-model="paymentFilter.to" class="field" @change="loadPayments" />
           </label>
           <label class="lbl min-w-[14rem] flex-1">
             {{ t('suppliersBalance.search') }}
@@ -412,6 +412,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

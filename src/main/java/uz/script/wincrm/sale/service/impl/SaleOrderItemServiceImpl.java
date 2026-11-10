@@ -10,6 +10,8 @@ import uz.script.wincrm.audit.AuditAction;
 import uz.script.wincrm.audit.Auditable;
 import uz.script.wincrm.clients.Client;
 import uz.script.wincrm.clients.repository.ClientRepository;
+import uz.script.wincrm.cutting.CuttingAllocation;
+import uz.script.wincrm.cutting.repository.CuttingAllocationRepository;
 import uz.script.wincrm.exceptions.BadRequestException;
 import uz.script.wincrm.exceptions.InsufficientStockException;
 import uz.script.wincrm.exceptions.ResourceNotFoundException;
@@ -25,6 +27,8 @@ import uz.script.wincrm.sale.repository.SaleOrderRepository;
 import uz.script.wincrm.sale.response.SaleOrderItemResponse;
 import uz.script.wincrm.sale.service.DiscountLimitPolicy;
 import uz.script.wincrm.sale.service.SaleOrderItemService;
+import uz.script.wincrm.steklopaket.SteklopaketPricingService;
+import uz.script.wincrm.steklopaket.SteklopaketSnapshot;
 import uz.script.wincrm.stock.StockPieces;
 import uz.script.wincrm.stock.service.StockService;
 import uz.script.wincrm.utils.Status;
@@ -51,6 +55,8 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
     private final WarehouseRepository warehouseRepository;
     private final StockService stockService;
     private final DiscountLimitPolicy discountLimitPolicy;
+    private final CuttingAllocationRepository allocationRepository;
+    private final SteklopaketPricingService steklopaketPricing;
 
     @Override
     @Auditable(
@@ -67,18 +73,38 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
                 .orElseThrow(() -> new ResourceNotFoundException("Goods not found with id: " + dto.getGoodsId()));
         SaleOrder saleOrder = saleOrderRepository.findById(dto.getSaleOrderId())
                 .orElseThrow(() -> new ResourceNotFoundException("Sale order not found with id: " + dto.getSaleOrderId()));
-        discountLimitPolicy.checkItemPrice(goods, dto.getPriceSelling(), saleOrder);
+        validateGlassPackage(dto.getGlassLayers(), dto.getCutCategoryId());
+        SteklopaketSnapshot formulaQuote = null;
+        if (dto.getFormulaId() != null) {
+            formulaQuote = steklopaketPricing.quote(
+                    dto.getFormulaId(), dto.getClientId(), dto.getWidth(), dto.getHeight(), dto.getCount(),
+                    saleOrder.currencyOrBase(), saleOrder.getExchangeRate(), dto.getWarehouseId(),
+                    dto.getMeterPrice(), dto.getPriceNote());
+            dto.setGoodsId(formulaQuote.getGoodsId());
+            dto.setCount(formulaQuote.getPieces());
+            dto.setPriceSelling(formulaQuote.getUnitPrice());
+            dto.setPriceCost(formulaQuote.getUnitCost());
+            dto.setGlassLayers(null);
+            goods = goodsRepository.findById(dto.getGoodsId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Goods not found with id: " + dto.getGoodsId()));
+        } else {
+            discountLimitPolicy.checkItemPrice(goods, dto.getPriceSelling(), saleOrder);
+        }
 
         // ⭐ WINDOW (Oyna) turi uchun count = width * height (kv.m) qilib hisoblanadi.
         //    Hisoblangan qiymat dto.count ga yoziladi, shundan keyin stock validatsiya,
         //    mapper va stock chiqimi shu qiymat bilan avtomatik to'g'ri ishlaydi.
-        dto.setCount(resolveCount(goods, dto.getWidth(), dto.getHeight(), dto.getCount()));
+        dto.setCount(formulaQuote != null
+                ? dto.getCount()
+                : resolveCount(goods, dto.getWidth(), dto.getHeight(), dto.getCount()));
 
-        // ⭐ SERVICE turidagi Goods uchun ombor (Stock) hisob-kitobi yuritilmaydi
+        // ⭐ SERVICE turidagi Goods uchun ombor (Stock) hisob-kitobi yuritilmaydi.
+        // Kesib sotish (kategoriya) ham hozir listdan tushmaydi: qaysi list ketishi optimizatsiyada aniqlanadi.
         boolean isService = goods.getType() == Type.SERVICE;
+        boolean deferredCut = dto.getCutCategoryId() != null || formulaQuote != null;
 
         // ⭐ WAREHOUSE STOCK VALIDATION - MUHIM! (faqat PRODUCT/WINDOW uchun)
-        if (!isService) {
+        if (!isService && !deferredCut) {
             validateAndCheckStock(dto.getWarehouseId(), dto.getGoodsId(), dto.getCount());
         }
 
@@ -98,12 +124,16 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
         entity.setSaleOrder(saleOrder);
         entity.setUser(saleOrder.getUser());
         entity.setStatus(Status.ACTIVE);
+        if (formulaQuote != null) {
+            steklopaketPricing.copy(entity, formulaQuote);
+            applyGlassOverride(entity, dto.getGlassAmount());
+        }
 
         entity = repository.save(entity);
 
         // Ombordan mahsulot sotildi -> Stockdan chiqim qilamiz (Stock + StockHistory OUT avtomatik)
         // SERVICE turidagi Goods uchun bu qadam o'tkazib yuboriladi
-        if (!isService) {
+        if (!isService && !deferredCut) {
             stockService.decreaseStock(dto.getGoodsId(), dto.getWarehouseId(), dto.getCount(),
                     sheetPieces(goods, dto.getCount()));
         }
@@ -216,8 +246,29 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
                     .orElseThrow(() -> new ResourceNotFoundException("Goods not found with id: " + dto.getGoodsId()));
         }
         boolean goodsChanged = newGoods != oldGoods;
-        boolean priceChanged = dto.getPriceSelling() != null
+        boolean formulaLine = entity.getFormula() != null || (dto.getFormulaId() != null && dto.getFormulaId() > 0);
+        SteklopaketSnapshot formulaQuote = null;
+        if (formulaLine) {
+            Long formulaId = dto.getFormulaId() != null ? dto.getFormulaId() : entity.getFormula().getId();
+            BigDecimal width = dto.getWidth() != null ? dto.getWidth() : entity.getWidth();
+            BigDecimal height = dto.getHeight() != null ? dto.getHeight() : entity.getHeight();
+            BigDecimal pieces = dto.getCount() != null ? dto.getCount() : entity.getCount();
+            formulaQuote = steklopaketPricing.quote(
+                    formulaId, entity.getClient().getId(), width, height, pieces,
+                    entity.getSaleOrder().currencyOrBase(), entity.getSaleOrder().getExchangeRate(),
+                    warehouseId, dto.getMeterPrice(), dto.getPriceNote());
+            Long pricedGoodsId = formulaQuote.getGoodsId();
+            newGoods = goodsRepository.findById(pricedGoodsId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Goods not found with id: " + pricedGoodsId));
+            goodsChanged = !pricedGoodsId.equals(oldGoods.getId());
+        }
+        boolean priceChanged = !formulaLine && dto.getPriceSelling() != null
                 && (entity.getPriceSelling() == null || dto.getPriceSelling().compareTo(entity.getPriceSelling()) != 0);
+        if (!formulaLine) {
+            Integer layers = dto.getGlassLayers() != null ? dto.getGlassLayers() : entity.getGlassLayers();
+            validateGlassPackage(layers,
+                    dto.getCutCategoryId() != null ? dto.getCutCategoryId() : (entity.getCutCategory() != null ? entity.getCutCategory().getId() : null));
+        }
         if (goodsChanged || priceChanged) {
             discountLimitPolicy.checkItemPrice(newGoods,
                     dto.getPriceSelling() != null ? dto.getPriceSelling() : entity.getPriceSelling(),
@@ -234,10 +285,13 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
                     ? windowPieces(entity)
                     : oldCount;
         }
-        BigDecimal newCount = resolveCount(newGoods, width, height, requested);
+        BigDecimal newCount = formulaQuote != null
+                ? formulaQuote.getPieces()
+                : resolveCount(newGoods, width, height, requested);
 
         boolean countChanged = oldCount == null || oldCount.compareTo(newCount) != 0;
-        boolean stockChanged = goodsChanged || countChanged;
+        boolean deferredCut = formulaQuote != null || entity.getCutCategory() != null || dto.getCutCategoryId() != null;
+        boolean stockChanged = !deferredCut && (goodsChanged || countChanged);
 
         if (stockChanged) {
             log.info("Sale order item {} changed (goods {} -> {}, count {} -> {}). Returning old quantity to stock.",
@@ -253,7 +307,10 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
         entity.setPriceCost(unitCost);
         entity.setGoods(newGoods);
         entity.setCount(newCount);
-        if (newGoods.getType() == Type.WINDOW) {
+        if (formulaQuote != null) {
+            steklopaketPricing.copy(entity, formulaQuote);
+            applyGlassOverride(entity, dto.getGlassAmount());
+        } else if (newGoods.getType() == Type.WINDOW) {
             entity.setWidth(width);
             entity.setHeight(height);
         }
@@ -277,7 +334,8 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
                 continue;
             }
             Goods goods = item.getGoods();
-            boolean tracked = goods != null && goods.getType() != Type.SERVICE && item.getCount() != null;
+            boolean tracked = goods != null && goods.getType() != Type.SERVICE && item.getCount() != null
+                    && item.getCutCategory() == null && item.getFormula() == null;
             if (tracked) {
                 returnToStock(item);
                 validateAndCheckStock(target.getId(), goods.getId(), item.getCount());
@@ -334,11 +392,35 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
 
     private void returnToStock(SaleOrderItem item) {
         Goods goods = item.getGoods();
-        if (goods == null || goods.getType() == Type.SERVICE || item.getCount() == null) {
+        if (goods == null || goods.getType() == Type.SERVICE || item.getCount() == null || item.getFormula() != null) {
+            return;
+        }
+        if (item.getCutCategory() != null) {
+            returnDeferredCut(item);
             return;
         }
         stockService.increaseStock(goods.getId(), item.getWarehouse().getId(), item.getCount(),
                 sheetPieces(goods, item.getCount()));
+    }
+
+    /** Kesish qatori savdo paytida listdan tushmagan. Optimizatsiya yozgan listlar bo‘lsa, shular qaytadi. */
+    private void returnDeferredCut(SaleOrderItem item) {
+        if (item.getWidth() == null || item.getHeight() == null || item.getWarehouse() == null) {
+            return;
+        }
+        for (CuttingAllocation row : allocationRepository.findBySaleOrderItem_Id(item.getId())) {
+            if (row.getSource() != CuttingAllocation.Source.SHEET || row.getQuantity() == null || row.getQuantity() <= 0) {
+                continue;
+            }
+            Goods sheet = row.getSheetGoods() != null ? row.getSheetGoods() : item.getGoods();
+            if (sheet == null) {
+                continue;
+            }
+            BigDecimal kvm = item.getWidth().multiply(item.getHeight())
+                    .multiply(BigDecimal.valueOf(row.getQuantity()))
+                    .divide(BigDecimal.valueOf(10_000), StockPieces.SCALE, java.math.RoundingMode.HALF_UP);
+            stockService.increaseStock(sheet.getId(), item.getWarehouse().getId(), kvm, sheetPieces(sheet, kvm));
+        }
     }
 
     /**
@@ -366,6 +448,18 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
      *
      * @throws BadRequestException agar WINDOW uchun width/height berilmagan yoki noldan kichik bo'lsa
      */
+    private void validateGlassPackage(Integer layers, Long cutCategoryId) {
+        if (layers == null) {
+            return;
+        }
+        if (layers != 2 && layers != 3) {
+            throw new BadRequestException("Steklo paket qavati 2 yoki 3 bo‘lishi kerak");
+        }
+        if (cutCategoryId == null) {
+            throw new BadRequestException("Steklo paket faqat oyna kesish qatorida bo‘ladi");
+        }
+    }
+
     private BigDecimal resolveCount(Goods goods, BigDecimal width, BigDecimal height, BigDecimal dtoCount) {
         if (goods.getType() != Type.WINDOW) {
             return dtoCount;
@@ -473,6 +567,20 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
                             saleOrder.getSalesOrderStatus()
                     )
             );
+        }
+    }
+
+    private void applyGlassOverride(SaleOrderItem entity, BigDecimal glassAmount) {
+        if (glassAmount == null || entity.getGlassAmount() == null
+                || glassAmount.compareTo(entity.getGlassAmount()) == 0) {
+            return;
+        }
+        entity.setGlassAmount(glassAmount);
+        BigDecimal assembly = entity.getAssemblyAmount() != null ? entity.getAssemblyAmount() : BigDecimal.ZERO;
+        BigDecimal total = glassAmount.add(assembly);
+        BigDecimal pieces = entity.getCount();
+        if (pieces != null && pieces.signum() > 0) {
+            entity.setPriceSelling(total.divide(pieces, 4, java.math.RoundingMode.HALF_UP));
         }
     }
 

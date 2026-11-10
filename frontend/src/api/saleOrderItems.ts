@@ -6,6 +6,7 @@ export interface SaleOrderItem {
   warehouseId?: number
   warehouseName?: string
   saleOrderId?: number
+  orderNumber?: string | null
   clientId?: number
   clientFullName?: string
   goodsId?: number
@@ -20,6 +21,18 @@ export interface SaleOrderItem {
   cutAllowRotate?: boolean | null
   cutCandidateGoodsIds?: string | null
   cutCategoryId?: number | null
+  /** Steklo paket qavati: 2 yoki 3. Bo'sh bo'lsa oddiy kesish. */
+  glassLayers?: number | null
+  spacerWidthMm?: number | null
+  sealantDepthMm?: number | null
+  formulaId?: number | null
+  formulaName?: string | null
+  packageMeters?: number | null
+  meterPrice?: number | null
+  glassAmount?: number | null
+  assemblyAmount?: number | null
+  glassThicknessMm?: number | null
+  priceNote?: string | null
   arrivalDate?: string
   status?: string
 }

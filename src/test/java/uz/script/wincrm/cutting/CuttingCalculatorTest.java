@@ -150,7 +150,7 @@ class CuttingCalculatorTest {
     }
 
     @Test
-    void thinScrapStripLosesToRotatedLayout() {
+    void stripNotThickerThanTheLimitStaysOnTheFullSheet() {
         CuttingResultResponse plain = CuttingCalculator.calculate(new CuttingInput(
                 BigDecimal.valueOf(260), BigDecimal.valueOf(180),
                 BigDecimal.valueOf(53), BigDecimal.valueOf(165),
@@ -158,20 +158,16 @@ class CuttingCalculatorTest {
         assertFalse(plain.isRotated());
         assertEquals(4, plain.getPerSheet());
 
-        CuttingResultResponse turned = CuttingCalculator.calculate(new CuttingInput(
+        // Bo'y=15: balandligi 15 sm bo'lgan tasma chegaradan oshmaydi, to'liq list qoladi.
+        CuttingResultResponse kept = CuttingCalculator.calculate(new CuttingInput(
                 BigDecimal.valueOf(260), BigDecimal.valueOf(180),
                 BigDecimal.valueOf(53), BigDecimal.valueOf(165),
                 4, BigDecimal.ZERO, true,
                 BigDecimal.valueOf(20), BigDecimal.valueOf(20), BigDecimal.valueOf(20),
                 BigDecimal.valueOf(8), BigDecimal.valueOf(212), BigDecimal.valueOf(15)));
-        assertTrue(turned.isRotated());
-        assertEquals(3, turned.getPerSheet());
-        assertEquals(2, turned.getSheetsNeeded());
-        SheetLayout full = turned.getSheets().getFirst();
-        assertEquals(3, full.getPieces());
-        assertTrue(full.getRemnants().stream()
-                .filter(remnant -> !remnant.isUseful())
-                .noneMatch(remnant -> remnant.getWidth().min(remnant.getHeight()).compareTo(BigDecimal.valueOf(15)) <= 0));
+        assertFalse(kept.isRotated());
+        assertEquals(4, kept.getPerSheet());
+        assertEquals(1, kept.getSheetsNeeded());
     }
 
     @Test

@@ -29,6 +29,9 @@ public class SaleOrderItemMapper {
                 .cutMinRemnantCm(dto.getCutMinRemnantCm())
                 .cutCandidateGoodsIds(cleanCandidates(dto.getCutCandidateGoodsIds()))
                 .cutCategory(categoryRef(dto.getCutCategoryId()))
+                .glassLayers(normalizeLayers(dto.getGlassLayers()))
+                .spacerWidthMm(packageMeasure(dto.getGlassLayers(), dto.getSpacerWidthMm(), 16))
+                .sealantDepthMm(packageMeasure(dto.getGlassLayers(), dto.getSealantDepthMm(), 5))
                 .arrivalDate(dto.getArrivalDate())
                 .build();
     }
@@ -67,6 +70,30 @@ public class SaleOrderItemMapper {
         if (dto.getCutCategoryId() != null) {
             entity.setCutCategory(dto.getCutCategoryId() <= 0 ? null : categoryRef(dto.getCutCategoryId()));
         }
+        if (dto.getGlassLayers() != null) {
+            entity.setGlassLayers(normalizeLayers(dto.getGlassLayers()));
+            if (entity.glassPackage()) {
+                entity.setSpacerWidthMm(packageMeasure(entity.getGlassLayers(), dto.getSpacerWidthMm(), 16));
+                entity.setSealantDepthMm(packageMeasure(entity.getGlassLayers(), dto.getSealantDepthMm(), 5));
+            }
+        }
+    }
+
+    private Integer packageMeasure(Integer layers, Integer value, int fallback) {
+        if (normalizeLayers(layers) == null) {
+            return null;
+        }
+        if (value == null || value <= 0) {
+            return fallback;
+        }
+        return value;
+    }
+
+    private Integer normalizeLayers(Integer layers) {
+        if (layers == null || (layers != 2 && layers != 3)) {
+            return null;
+        }
+        return layers;
     }
 
     private String cleanCandidates(String raw) {
@@ -95,6 +122,7 @@ public class SaleOrderItemMapper {
                 .warehouseId(entity.getWarehouse() != null ? entity.getWarehouse().getId() : null)
                 .warehouseName(entity.getWarehouse() != null ? entity.getWarehouse().getName() : null)
                 .saleOrderId(entity.getSaleOrder() != null ? entity.getSaleOrder().getId() : null)
+                .orderNumber(entity.getSaleOrder() != null ? entity.getSaleOrder().orderNumber() : null)
                 .clientId(entity.getClient() != null ? entity.getClient().getId() : null)
                 .clientFullName(entity.getClient() != null ? entity.getClient().getFullName() : null)
                 .goodsId(entity.getGoods() != null ? entity.getGoods().getId() : null)
@@ -110,6 +138,17 @@ public class SaleOrderItemMapper {
                 .cutMinRemnantCm(entity.getCutMinRemnantCm())
                 .cutCandidateGoodsIds(entity.getCutCandidateGoodsIds())
                 .cutCategoryId(entity.getCutCategory() != null ? entity.getCutCategory().getId() : null)
+                .glassLayers(entity.getGlassLayers())
+                .spacerWidthMm(entity.getSpacerWidthMm())
+                .sealantDepthMm(entity.getSealantDepthMm())
+                .formulaId(entity.getFormula() != null ? entity.getFormula().getId() : null)
+                .formulaName(entity.getFormulaName())
+                .packageMeters(entity.getPackageMeters())
+                .meterPrice(entity.getMeterPrice())
+                .glassAmount(entity.getGlassAmount())
+                .assemblyAmount(entity.getAssemblyAmount())
+                .glassThicknessMm(entity.getGlassThicknessMm())
+                .priceNote(entity.getPriceNote())
                 .arrivalDate(entity.getArrivalDate())
                 .status(entity.getStatus())
                 .createdAt(entity.getCreatedAt())
@@ -120,14 +159,36 @@ public class SaleOrderItemMapper {
 
     /** WINDOW: vazn = kv.m (count) × 1 m² vazni. */
     private BigDecimal weightKg(SaleOrderItem entity) {
+        if (entity.getFormula() != null && entity.getWidth() != null && entity.getHeight() != null
+                && entity.getCount() != null && entity.getGlassThicknessMm() != null) {
+            BigDecimal area = entity.getWidth().multiply(entity.getHeight())
+                    .multiply(entity.getCount())
+                    .divide(BigDecimal.valueOf(10000), 6, RoundingMode.HALF_UP);
+            return area.multiply(entity.getGlassThicknessMm()).multiply(new BigDecimal("2.5"))
+                    .setScale(2, RoundingMode.HALF_UP);
+        }
         Goods goods = entity.getGoods();
         if (goods == null || goods.getType() != Type.WINDOW) {
             return null;
         }
         BigDecimal kvm = entity.getCount();
-        BigDecimal per = goods.getWeightPerSqm();
-        if (kvm == null || per == null || kvm.signum() <= 0 || per.signum() <= 0) {
+        if (kvm == null || kvm.signum() <= 0) {
             return null;
+        }
+        if (entity.glassPackage()) {
+            BigDecimal layers = BigDecimal.valueOf(entity.getGlassLayers());
+            BigDecimal thickness = goods.getThickness();
+            if (thickness != null && thickness.signum() > 0) {
+                return kvm.multiply(layers).multiply(thickness).multiply(new BigDecimal("2.5"))
+                        .setScale(2, RoundingMode.HALF_UP);
+            }
+        }
+        BigDecimal per = goods.getWeightPerSqm();
+        if (per == null || per.signum() <= 0) {
+            return null;
+        }
+        if (entity.glassPackage()) {
+            kvm = kvm.multiply(BigDecimal.valueOf(entity.getGlassLayers()));
         }
         return kvm.multiply(per).setScale(2, RoundingMode.HALF_UP);
     }

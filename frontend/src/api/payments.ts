@@ -9,6 +9,7 @@ export interface Payment {
   userId?: number
   userFullName?: string
   saleOrderId?: number
+  orderNumber?: string | null
   paymentTypeId?: number
   paymentTypeName?: string
   /** Kassaga tushgan summa - to'lov turi valyutasida. */

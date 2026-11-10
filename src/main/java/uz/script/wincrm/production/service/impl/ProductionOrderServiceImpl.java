@@ -36,6 +36,7 @@ import uz.script.wincrm.sale.service.SaleOrderHistoryService;
 import uz.script.wincrm.security.CustomUserDetails;
 import uz.script.wincrm.users.User;
 import uz.script.wincrm.utils.Status;
+import uz.script.wincrm.steklopaket.SteklopaketMaterialService;
 import uz.script.wincrm.workshop.Workshop;
 import uz.script.wincrm.workshop.enums.WorkshopBalanceEventType;
 import uz.script.wincrm.workshop.repository.WorkshopRepository;
@@ -66,6 +67,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
     private final WorkshopAccess workshopAccess;
     private final SaleOrderItemRepository saleOrderItemRepository;
     private final SaleOrderImageRepository saleOrderImageRepository;
+    private final SteklopaketMaterialService steklopaketMaterialService;
 
     @Override
     @Auditable(action = AuditAction.CREATE, entity = "ProductionOrder")
@@ -198,6 +200,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        steklopaketMaterialService.issueOnStart(order, current.getWorkshop());
         current.setAssignmentStatus(ProductionAssignmentStatus.ACTIVE);
         current.setStartedAt(now);
         assignmentRepository.save(current);
@@ -303,6 +306,7 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
 
         LocalDateTime now = LocalDateTime.now();
         User actor = currentUser();
+        steklopaketMaterialService.issueOnStart(order, current.getWorkshop());
 
         if (current.getAssignmentStatus() == ProductionAssignmentStatus.PENDING) {
             current.setStartedAt(now);
@@ -559,12 +563,39 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
     }
 
     private ProductionOrderResponse.Item toBoardItem(SaleOrderItem item) {
+        if (item.getFormula() != null && item.getCount() != null) {
+            BigDecimal pieces = item.getCount();
+            int layers = item.getGlassLayers() != null ? item.getGlassLayers() : 1;
+            BigDecimal cutSheets = pieces.multiply(BigDecimal.valueOf(layers));
+            String name = item.getFormulaName() != null
+                    ? item.getFormulaName()
+                    : (item.getGoods() != null ? item.getGoods().getName() : null);
+            return ProductionOrderResponse.Item.builder()
+                    .id(item.getId())
+                    .goodsId(item.getGoods() != null ? item.getGoods().getId() : null)
+                    .goodsName(name)
+                    .width(item.getWidth())
+                    .height(item.getHeight())
+                    .count(item.getCount())
+                    .pieces(pieces)
+                    .cutKerfMm(item.getCutKerfMm())
+                    .cutAllowRotate(item.getCutAllowRotate())
+                    .glassLayers(item.getGlassLayers())
+                    .formula(item.getFormulaName())
+                    .cutSheets(cutSheets)
+                    .packageMeters(item.getPackageMeters())
+                    .build();
+        }
         BigDecimal pieces = null;
         if (item.getWidth() != null && item.getHeight() != null && item.getCount() != null
                 && item.getWidth().signum() > 0 && item.getHeight().signum() > 0) {
             BigDecimal area = item.getWidth().multiply(item.getHeight())
                     .divide(BigDecimal.valueOf(10000), 6, RoundingMode.HALF_UP);
             pieces = item.getCount().divide(area, 0, RoundingMode.HALF_UP);
+        }
+        BigDecimal cutSheets = pieces;
+        if (item.glassPackage() && pieces != null) {
+            cutSheets = pieces.multiply(BigDecimal.valueOf(item.getGlassLayers()));
         }
         return ProductionOrderResponse.Item.builder()
                 .id(item.getId())
@@ -576,7 +607,29 @@ public class ProductionOrderServiceImpl implements ProductionOrderService {
                 .pieces(pieces)
                 .cutKerfMm(item.getCutKerfMm())
                 .cutAllowRotate(item.getCutAllowRotate())
+                .glassLayers(item.getGlassLayers())
+                .formula(packageFormula(item))
+                .cutSheets(cutSheets)
                 .build();
+    }
+
+    /** Bir xil oyna va bitta ramka: 4–16–4 · 24 mm. */
+    private String packageFormula(SaleOrderItem item) {
+        if (!item.glassPackage() || item.getGoods() == null || item.getGoods().getThickness() == null
+                || item.getGoods().getThickness().signum() <= 0) {
+            return null;
+        }
+        int spacer = item.getSpacerWidthMm() != null && item.getSpacerWidthMm() > 0 ? item.getSpacerWidthMm() : 16;
+        int layers = item.getGlassLayers();
+        String pane = item.getGoods().getThickness().stripTrailingZeros().toPlainString();
+        StringBuilder formula = new StringBuilder(pane);
+        for (int chamber = 1; chamber < layers; chamber++) {
+            formula.append('–').append(spacer).append('–').append(pane);
+        }
+        BigDecimal thickness = item.getGoods().getThickness()
+                .multiply(BigDecimal.valueOf(layers))
+                .add(BigDecimal.valueOf((long) spacer * (layers - 1)));
+        return formula + " · " + thickness.stripTrailingZeros().toPlainString() + " mm";
     }
 
     private ProductionEventResponse toEventResponse(ProductionEvent event) {

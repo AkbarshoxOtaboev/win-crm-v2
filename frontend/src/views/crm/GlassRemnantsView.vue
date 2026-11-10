@@ -77,7 +77,7 @@
               <td class="td">{{ row.warehouseName || '—' }}</td>
               <td class="td">
                 <router-link v-if="row.sourceSaleOrderId" :to="`/sales/${row.sourceSaleOrderId}`" class="link">
-                  #{{ row.sourceSaleOrderId }}
+                  {{ row.orderNumber || row.sourceSaleOrderId }}
                 </router-link>
                 <span v-else>—</span>
               </td>

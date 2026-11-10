@@ -1,7 +1,7 @@
 <template>
   <router-link to="/" class="xl:hidden">
-    <img class="dark:hidden" src="/images/logo/logo.svg" alt="WinCRM" />
-    <img class="hidden dark:block" src="/images/logo/logo-dark.svg" alt="WinCRM" />
+    <img class="dark:hidden" src="/images/logo/logo.svg?v=abat" alt="Abat steklo" />
+    <img class="hidden dark:block" src="/images/logo/logo-dark.svg?v=abat" alt="Abat steklo" />
   </router-link>
 </template>
 

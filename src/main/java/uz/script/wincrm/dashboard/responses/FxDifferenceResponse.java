@@ -41,6 +41,9 @@ public class FxDifferenceResponse {
 
         private Long saleOrderId;
 
+        @Schema(description = "Ko‘rinadigan ish nomeri, masalan 1/26", example = "1/26")
+        private String orderNumber;
+
         private LocalDateTime orderDate;
 
         private Long clientId;

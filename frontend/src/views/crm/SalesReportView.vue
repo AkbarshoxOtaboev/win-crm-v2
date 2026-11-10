@@ -3,8 +3,8 @@
     <PageBreadcrumb :pageTitle="t('nav.salesReport')" />
 
     <div class="mb-4 flex flex-wrap items-center gap-2">
-      <input v-model="startDate" type="date" class="field" @change="load" />
-      <input v-model="endDate" type="date" class="field" @change="load" />
+      <DateField v-model="startDate" class="field" @change="load" />
+      <DateField v-model="endDate" class="field" @change="load" />
       <ReportCurrencyToggle :model-value="display" class="ms-auto" @update:model-value="changeCurrency" />
     </div>
 
@@ -38,7 +38,7 @@
         <table class="min-w-full">
           <thead>
             <tr class="border-b border-gray-100 dark:border-gray-800">
-              <th class="th">#</th>
+              <th class="th">{{ t('sales.orderNo') }}</th>
               <th class="th">{{ t('common.date') }}</th>
               <th class="th">{{ t('common.client') }}</th>
               <th class="th">{{ t('salesReport.seller') }}</th>
@@ -53,7 +53,7 @@
             <tr v-else-if="orders.length === 0"><td colspan="8" class="empty">{{ t('salesReport.noOrders') }}</td></tr>
             <tr v-for="o in orders" :key="o.id" class="border-b border-gray-100 dark:border-gray-800">
               <td class="td">
-                <router-link :to="`/sales/${o.id}`" class="text-brand-500 hover:underline">#{{ o.id }}</router-link>
+                <router-link :to="`/sales/${o.id}`" class="text-brand-500 hover:underline">{{ o.orderNumber || o.id }}</router-link>
               </td>
               <td class="td">{{ formatDate(o.orderDate) }}</td>
               <td class="td">{{ o.clientFullName || '—' }}</td>
@@ -122,6 +122,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdminLayout from '@/components/layout/AdminLayout.vue'

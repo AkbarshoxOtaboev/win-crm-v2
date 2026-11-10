@@ -27,10 +27,14 @@ interface SidebarContextType {
   isExpanded: Ref<boolean>
   isMobileOpen: Ref<boolean>
   isHovered: Ref<boolean>
+  isPinned: Ref<boolean>
   activeItem: Ref<string | null>
   openSubmenu: Ref<string | null>
   toggleSidebar: () => void
   toggleMobileSidebar: () => void
+  togglePin: () => void
+  revealSidebar: () => void
+  scheduleSidebarClose: () => void
   setIsHovered: (isHovered: boolean) => void
   setActiveItem: (item: string | null) => void
   toggleSubmenu: (item: string) => void
@@ -39,10 +43,11 @@ interface SidebarContextType {
 const SidebarSymbol = Symbol()
 
 export function useSidebarProvider() {
-  const isExpanded = ref(true)
+  const isExpanded = ref(false)
   const isMobileOpen = ref(false)
   const isMobile = ref(false)
   const isHovered = ref(false)
+  const isPinned = ref(false)
   const activeItem = ref<string | null>(null)
   const openSubmenu = ref<string | null>(null)
 
@@ -63,16 +68,47 @@ export function useSidebarProvider() {
     window.removeEventListener('resize', handleResize)
   })
 
+  const togglePin = () => {
+    cancelSidebarClose()
+    isPinned.value = !isPinned.value
+    isExpanded.value = isPinned.value
+    if (isPinned.value && window.innerWidth < 1280) isMobileOpen.value = true
+  }
+
   const toggleSidebar = () => {
-    if (isMobile.value) {
-      isMobileOpen.value = !isMobileOpen.value
-    } else {
-      isExpanded.value = !isExpanded.value
-    }
+    togglePin()
   }
 
   const toggleMobileSidebar = () => {
+    if (isPinned.value) {
+      isPinned.value = false
+      isExpanded.value = false
+      isMobileOpen.value = false
+      return
+    }
     isMobileOpen.value = !isMobileOpen.value
+  }
+
+  let closeTimer: number | undefined
+
+  const cancelSidebarClose = () => window.clearTimeout(closeTimer)
+
+  const revealSidebar = () => {
+    cancelSidebarClose()
+    if (window.innerWidth >= 1280) {
+      isHovered.value = true
+    } else {
+      isMobileOpen.value = true
+    }
+  }
+
+  const scheduleSidebarClose = () => {
+    cancelSidebarClose()
+    if (isPinned.value) return
+    closeTimer = window.setTimeout(() => {
+      isHovered.value = false
+      if (window.innerWidth < 1280) isMobileOpen.value = false
+    }, 200)
   }
 
   const setIsHovered = (value: boolean) => {
@@ -91,10 +127,14 @@ export function useSidebarProvider() {
     isExpanded: computed(() => (isMobile.value ? false : isExpanded.value)),
     isMobileOpen,
     isHovered,
+    isPinned,
     activeItem,
     openSubmenu,
     toggleSidebar,
     toggleMobileSidebar,
+    togglePin,
+    revealSidebar,
+    scheduleSidebarClose,
     setIsHovered,
     setActiveItem,
     toggleSubmenu,

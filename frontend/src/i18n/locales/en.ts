@@ -10,6 +10,8 @@ export default {
     clients: 'Clients',
     employees: 'Employees',
     goods: 'Goods',
+    steklopaketFormulas: 'IGU formulas',
+    steklopaketTariffs: 'IGU tariffs',
     warehouseMenu: 'Warehouse',
     warehouseDashboard: 'Warehouse home',
     inbound: 'Inbound orders',

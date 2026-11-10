@@ -13,9 +13,11 @@ import uz.script.wincrm.goods.Goods;
 import uz.script.wincrm.goods.GoodsCategory;
 import uz.script.wincrm.users.User;
 import uz.script.wincrm.utils.TableName;
+import uz.script.wincrm.steklopaket.SteklopaketFormula;
 import uz.script.wincrm.warehouse.Warehouse;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 @Entity
@@ -83,6 +85,81 @@ public class SaleOrderItem extends FilialScopedEntity {
     @JoinColumn(name = "cut_category_id")
     private GoodsCategory cutCategory;
 
+    /** Steklo paket qavati. 2 yoki 3. Metr — to‘liq perimetr, summa — kv.m × narx. */
+    @Column(name = "glass_layers")
+    private Integer glassLayers;
+
+    /** Distansion ramka kengligi, mm. Faqat steklo paket. */
+    @Column(name = "spacer_width_mm")
+    private Integer spacerWidthMm;
+
+    /** Ikkilamchi germetik chuqurligi a, mm. Faqat steklo paket. */
+    @Column(name = "sealant_depth_mm")
+    private Integer sealantDepthMm;
+
+    /** Formula bo'yicha steklopaket. Soni — paket donasi, narx muhrlangan. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "formula_id")
+    private SteklopaketFormula formula;
+
+    @Column(name = "formula_name")
+    private String formulaName;
+
+    /** Paket metri. Kesish metri emas. */
+    @Column(name = "package_meters", precision = 38, scale = 4)
+    private BigDecimal packageMeters;
+
+    /** Metr tarifi, buyurtma valyutasida. */
+    @Column(name = "meter_price", precision = 38, scale = 4)
+    private BigDecimal meterPrice;
+
+    @Column(name = "glass_amount", precision = 38, scale = 2)
+    private BigDecimal glassAmount;
+
+    @Column(name = "assembly_amount", precision = 38, scale = 2)
+    private BigDecimal assemblyAmount;
+
+    /** Oyna qatlamlari qalinligi yig'indisi, mm. */
+    @Column(name = "glass_thickness_mm", precision = 8, scale = 2)
+    private BigDecimal glassThicknessMm;
+
+    /** Rahbar metr narxini qo'lda o'zgartirganda sabab. */
+    @Column(name = "price_note", length = 500)
+    private String priceNote;
+
     @Column(nullable = false)
     private LocalDateTime arrivalDate;
+
+    public boolean glassPackage() {
+        return glassLayers != null && (glassLayers == 2 || glassLayers == 3);
+    }
+
+    /** 2 × (eni + bo‘yi) × dona / 100. To‘liq perimetr, qavatga bo‘linmaydi. */
+    public BigDecimal packageMeters() {
+        if (!glassPackage() || width == null || height == null || count == null
+                || width.signum() <= 0 || height.signum() <= 0 || count.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal pieces = count.multiply(BigDecimal.valueOf(10_000))
+                .divide(width.multiply(height), 6, RoundingMode.HALF_UP);
+        return width.add(height)
+                .multiply(BigDecimal.valueOf(2))
+                .multiply(pieces)
+                .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+    }
+
+    public boolean formulaPackage() {
+        return formula != null || (formulaName != null && !formulaName.isBlank() && packageMeters != null);
+    }
+
+    public BigDecimal lineAmount() {
+        if (formulaPackage() && (glassAmount != null || assemblyAmount != null)) {
+            BigDecimal glass = glassAmount != null ? glassAmount : BigDecimal.ZERO;
+            BigDecimal assembly = assemblyAmount != null ? assemblyAmount : BigDecimal.ZERO;
+            return glass.add(assembly);
+        }
+        BigDecimal price = priceSelling != null ? priceSelling : BigDecimal.ZERO;
+        BigDecimal qty = count != null ? count : BigDecimal.ZERO;
+        return qty.multiply(price);
+    }
 }

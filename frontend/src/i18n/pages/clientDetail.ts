@@ -47,7 +47,7 @@ export default {
     goods: 'Tovar',
     cost: 'Tannarx',
     sale: 'Sotuv',
-    order: 'Buyurtma',
+    order: 'Ish nomer',
     noItems: 'Pozitsiya yo\'q',
     actSubtitle: 'Sotuv va to\'lovlar bo\'yicha qisqa hisobot',
     allocation: {
@@ -197,7 +197,7 @@ export default {
     goods: 'Товар',
     cost: 'Себестоимость',
     sale: 'Продажа',
-    order: 'Заказ',
+    order: '№ заказа',
     noItems: 'Нет позиций',
     actSubtitle: 'Краткий отчёт по продажам и оплатам',
     allocation: {
@@ -347,7 +347,7 @@ export default {
     goods: 'Product',
     cost: 'Cost',
     sale: 'Sale',
-    order: 'Order',
+    order: 'Work no.',
     noItems: 'No items',
     actSubtitle: 'Brief report on sales and payments',
     allocation: {

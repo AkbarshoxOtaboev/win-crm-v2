@@ -71,4 +71,8 @@ public interface TableName {
     String MATERIAL_ISSUE_ITEMS = "material_issue_items";
     String FINISHED_GOODS_RECEIPTS = "finished_goods_receipts";
     String FINISHED_GOODS_RECEIPT_ITEMS = "finished_goods_receipt_items";
+    String STEKLOPAKET_FORMULAS = "steklopaket_formulas";
+    String STEKLOPAKET_FORMULA_LAYERS = "steklopaket_formula_layers";
+    String STEKLOPAKET_TARIFFS = "steklopaket_tariffs";
+    String STEKLOPAKET_SETTINGS = "steklopaket_settings";
 }

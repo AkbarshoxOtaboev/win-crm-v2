@@ -3,6 +3,8 @@ package uz.script.wincrm.sale.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -79,6 +81,32 @@ public class SaleOrderItemDTO {
 
     @Schema(description = "Kesish kategoriyasi. Optimizatsiya shu kategoriyadagi listlardan tanlaydi")
     private Long cutCategoryId;
+
+    @Schema(description = "Steklo paket qavati: 2 yoki 3. Bo'sh bo'lsa oddiy kesish", example = "2")
+    @Min(2)
+    @Max(3)
+    private Integer glassLayers;
+
+    @Schema(description = "Steklo paket: distansion ramka kengligi, mm", example = "16")
+    @Min(1)
+    @Max(80)
+    private Integer spacerWidthMm;
+
+    @Schema(description = "Steklo paket: germetik chuqurligi a, mm", example = "5")
+    @Min(1)
+    @Max(30)
+    private Integer sealantDepthMm;
+
+    private Long formulaId;
+
+    @Schema(description = "Rahbar metr narxini qo'lda yozganda. Sotuvchi yuborsa e'tiborsiz")
+    private BigDecimal meterPrice;
+
+    @Schema(description = "Oyna kesish summasi qo'lda yozilganda")
+    private BigDecimal glassAmount;
+
+    @Schema(description = "Metr narxi o'zgarganda sabab")
+    private String priceNote;
 
     @NotNull(message = "Arrival date is required")
     @Schema(description = "Product arrival date and time", required = true)

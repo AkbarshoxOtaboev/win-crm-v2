@@ -106,6 +106,14 @@ public class Goods extends FilialScopedEntity {
     @Column(name = "weight_per_sqm")
     private BigDecimal weightPerSqm;
 
+    /** Chita isrofi, %. Bo'sh bo'lsa steklopaket hisobida 5. */
+    @Column(name = "chita_waste_pct", precision = 6, scale = 2)
+    private BigDecimal chitaWastePct;
+
+    /** Shu chita qalinligida germetik sarfi, gramm / metr. */
+    @Column(name = "sealant_grams_per_meter", precision = 10, scale = 2)
+    private BigDecimal sealantGramsPerMeter;
+
     @OneToMany(mappedBy = "goods")
     private List<WarehouseOrderItem> warehouseOrderItems;
 

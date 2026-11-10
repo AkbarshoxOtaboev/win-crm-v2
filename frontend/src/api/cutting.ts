@@ -93,6 +93,7 @@ export interface OptimizeRemnant {
   pieceCount: number
   warehouseName?: string | null
   sourceSaleOrderId?: number | null
+  orderNumber?: string | null
 }
 
 export interface OptimizePick {
@@ -146,7 +147,7 @@ export interface OptimizePlan {
   minRemnantCm?: number | null
   minRemnantWidthCm?: number | null
   minRemnantHeightCm?: number | null
-  source?: 'REMNANT' | 'SHEET' | null
+  source?: 'REMNANT' | 'SHEET' | 'SHEET_FIRST' | 'MIXED' | null
   lines: OptimizeLine[]
   remnants: OptimizeRemnant[]
 }
@@ -162,7 +163,7 @@ export function suggestCuttingOptimize(
     minRemnantCm?: number
     minRemnantWidthCm?: number
     minRemnantHeightCm?: number
-    source?: 'REMNANT' | 'SHEET'
+    source?: 'REMNANT' | 'SHEET' | 'SHEET_FIRST' | 'MIXED'
     allowRotate?: boolean
     maxScrapPercent?: number
     wasteWidthCm?: number

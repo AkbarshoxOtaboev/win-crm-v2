@@ -9,5 +9,7 @@ public interface CuttingAllocationRepository extends JpaRepository<CuttingAlloca
 
     List<CuttingAllocation> findBySaleOrder_Id(Long saleOrderId);
 
+    List<CuttingAllocation> findBySaleOrderItem_Id(Long saleOrderItemId);
+
     boolean existsBySaleOrder_Id(Long saleOrderId);
 }

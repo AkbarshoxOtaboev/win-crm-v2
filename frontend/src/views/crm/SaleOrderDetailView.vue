@@ -218,62 +218,108 @@
           {{ t('saleOrderCreate.deliveryFee') }}: <b>{{ amt(order.deliveryFee || 0) }}</b>
         </span>
       </div>
-      <div class="overflow-x-auto">
-      <table class="min-w-full">
-        <thead>
-          <tr class="border-b border-gray-100 dark:border-gray-800">
-            <th class="th">#</th>
-            <th class="th">{{ t('common.product') }}</th>
-            <th class="th">{{ t('saleOrderCreate.itemType') }}</th>
-            <th class="th">{{ t('saleOrderCreate.width') }}</th>
-            <th class="th">{{ t('saleOrderCreate.height') }}</th>
-            <th class="th">{{ t('common.count') }}</th>
-            <th class="th">{{ t('saleOrderCreate.kvm') }}</th>
-            <th class="th">{{ t('saleOrderDetail.selling') }}</th>
-            <th class="th">{{ t('saleOrderDetail.lineSum') }}</th>
-            <th class="th">{{ t('saleOrderCreate.weight') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-if="items.length === 0"><td colspan="10" class="empty">{{ t('saleOrderDetail.noItems') }}</td></tr>
-          <tr v-for="(it, idx) in items" :key="it.id" class="border-b border-gray-100 dark:border-gray-800">
-            <td class="td">{{ idx + 1 }}</td>
-            <td class="td">{{ itemProductLabel(it) }}</td>
-            <td class="td">
-              <span class="kind-badge" :class="isServiceGoodsId(it.goodsId) ? 'service' : 'product'">
-                {{ isServiceGoodsId(it.goodsId) ? t('saleOrderCreate.kindService') : t('saleOrderCreate.kindProduct') }}
-              </span>
-            </td>
-            <td class="td">{{ isWindowGoodsId(it.goodsId) ? formatQty(it.width) : '—' }}</td>
-            <td class="td">{{ isWindowGoodsId(it.goodsId) ? formatQty(it.height) : '—' }}</td>
-            <td class="td">{{ formatInt(itemPieces(it)) }}</td>
-            <td class="td">{{ isWindowGoodsId(it.goodsId) ? formatQty(it.count) : '—' }}</td>
-            <td class="td">{{ amt(it.priceSelling) }}</td>
-            <td class="td font-medium text-gray-800 dark:text-white/90">{{ amt(lineSum(it)) }}</td>
-            <td class="td whitespace-nowrap">{{ formatKg(it.weightKg) }}</td>
-          </tr>
-        </tbody>
-        <tfoot v-if="items.length || order">
-          <tr class="sum-row">
-            <td class="td" colspan="5">{{ t('saleOrderCreate.itemsTotal') }}</td>
-            <td class="td">{{ formatInt(itemsPieces) }}</td>
-            <td class="td">{{ formatQty(itemsKvm) }}</td>
-            <td class="td"></td>
-            <td class="td">{{ amt(itemsTotal) }}</td>
-            <td class="td whitespace-nowrap">{{ formatKg(itemsWeight) }}</td>
-          </tr>
-          <tr v-if="order?.deliveryType === 'DELIVERY'" class="sum-row soft">
-            <td class="td" colspan="8">{{ t('saleOrderCreate.deliveryFee') }}</td>
-            <td class="td">{{ amt(order.deliveryFee || 0) }}</td>
-            <td class="td"></td>
-          </tr>
-          <tr v-if="order" class="sum-row">
-            <td class="td" colspan="8">{{ t('common.total') }}</td>
-            <td class="td">{{ amt(order.totalSum) }}</td>
-            <td class="td"></td>
-          </tr>
-        </tfoot>
-      </table>
+      <div class="items-board">
+        <p v-if="items.length === 0" class="empty">{{ t('saleOrderDetail.noItems') }}</p>
+        <template v-else>
+          <div class="items-head">
+            <span />
+            <span>{{ t('common.product') }}</span>
+            <span>{{ t('saleOrderCreate.colSize') }}</span>
+            <span>{{ t('common.count') }}</span>
+            <span>{{ t('saleOrderCreate.colAreaMeter') }}</span>
+            <span>{{ t('common.sum') }}</span>
+            <span>{{ t('saleOrderCreate.weight') }}</span>
+          </div>
+          <article v-for="(it, idx) in items" :key="it.id" class="item-card">
+            <div class="item-main">
+              <span class="c-idx">{{ idx + 1 }}</span>
+              <div class="c-product">
+                <span class="kind-badge" :class="detailKind(it).cls">{{ detailKind(it).label }}</span>
+                <div class="product-name">
+                  <span class="font-medium text-gray-800 dark:text-white/90">{{ detailTitle(it) }}</span>
+                </div>
+              </div>
+              <div class="c-size">
+                <span class="cell-label">{{ t('saleOrderCreate.colSize') }}</span>
+                <span v-if="it.formulaId || isWindowGoodsId(it.goodsId)">{{ formatQty(it.width) }} × {{ formatQty(it.height) }}</span>
+                <span v-else>—</span>
+              </div>
+              <div class="c-qty">
+                <span class="cell-label">{{ t('common.count') }}</span>
+                <span v-if="it.formulaId">{{ formatInt(packagePieces(it)) }} {{ t('saleOrderCreate.packageShort') }}</span>
+                <span v-else-if="!isServiceGoodsId(it.goodsId)">{{ formatInt(itemPieces(it)) }} {{ t('saleOrderCreate.pieceUnit') }}</span>
+                <span v-else>{{ formatQty(it.count) }}</span>
+              </div>
+              <div class="c-area">
+                <span class="cell-label">{{ t('saleOrderCreate.colAreaMeter') }}</span>
+                <span v-if="it.formulaId">{{ formatFixed(packageArea(it), 2) }} {{ t('saleOrderCreate.kvUnit') }} · {{ formatFixed(Number(it.packageMeters || 0), 2) }} {{ t('saleOrderCreate.meterUnit') }}</span>
+                <span v-else-if="isWindowGoodsId(it.goodsId)">{{ formatFixed(Number(it.count) || 0, 2) }} {{ t('saleOrderCreate.kvUnit') }}</span>
+                <span v-else>—</span>
+              </div>
+              <div class="c-sum">
+                <span class="cell-label">{{ t('common.sum') }}</span>
+                <span class="font-medium text-gray-800 dark:text-white/90">{{ amt(lineSum(it)) }}</span>
+              </div>
+              <div class="c-weight">
+                <span class="cell-label">{{ t('saleOrderCreate.weight') }}</span>
+                <span>{{ Number(it.weightKg) > 0 ? formatQty(it.weightKg) : '—' }}</span>
+              </div>
+            </div>
+            <div v-if="it.formulaId && formulaLines(it).length" class="calc">
+              <div v-for="(line, lineIdx) in formulaLines(it)" :key="lineIdx" class="calc-row">
+                <span class="calc-k">{{ line.name }}</span>
+                <span v-if="line.kind === 'GLASS'" class="calc-f">
+                  {{ formatInt(line.pieces) }} {{ t('saleOrderCreate.pieceUnit') }}
+                  · {{ formatFixed(line.area, 3) }} {{ t('saleOrderCreate.kvUnit') }}
+                  · {{ amountToText(line.price) }}
+                </span>
+                <span v-else class="calc-f">
+                  {{ formatFixed(line.meters, 2) }} {{ t('saleOrderCreate.meterUnit') }} ×
+                  {{ t('steklopaket.meterRate') }}
+                  {{ amountToText(line.price) }}
+                </span>
+                <b>{{ line.kind === 'CHITA' ? `= ${layerAmt(line.sum)}` : layerAmt(line.sum) }}</b>
+              </div>
+            </div>
+          </article>
+          <div class="items-foot">
+            <span class="c-idx" />
+            <span class="c-product">{{ t('saleOrderCreate.itemsTotal') }}</span>
+            <span class="c-size" />
+            <span class="c-qty">
+              <template v-if="itemsPackageCount > 0">{{ formatInt(itemsPackageCount) }} {{ t('saleOrderCreate.packageShort') }} · </template>
+              {{ formatInt(itemsGlassPieces) }} {{ t('saleOrderCreate.pieceUnit') }}
+            </span>
+            <span class="c-area">{{ formatFixed(itemsPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}</span>
+            <span class="c-sum">{{ amt(itemsTotal) }}</span>
+            <span class="c-weight">{{ itemsWeight > 0 ? formatKg(itemsWeight) : '—' }}</span>
+          </div>
+          <div v-if="itemsPackageCount > 0" class="calc totals">
+            <div class="calc-row">
+              <span class="calc-k">{{ t('saleOrderDetail.calcGlass') }}</span>
+              <span class="calc-f">{{ formatFixed(itemsPackageKvm, 2) }} {{ t('saleOrderCreate.kvUnit') }}</span>
+              <b>{{ amt(itemsGlassMoney) }}</b>
+            </div>
+            <div class="calc-row">
+              <span class="calc-k">{{ t('saleOrderDetail.calcMeter') }}</span>
+              <span class="calc-f">{{ formatFixed(itemsPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}</span>
+              <b>{{ amt(itemsPackageSum) }}</b>
+            </div>
+            <div class="calc-row total">
+              <span class="calc-k">{{ t('common.total') }}</span>
+              <span class="calc-f">{{ t('saleOrderDetail.calcTotalHint') }}</span>
+              <b>{{ amt(itemsTotal) }}</b>
+            </div>
+          </div>
+          <div v-if="order?.deliveryType === 'DELIVERY'" class="items-extra">
+            <span>{{ t('saleOrderCreate.deliveryFee') }}</span>
+            <b>{{ amt(order.deliveryFee || 0) }}</b>
+          </div>
+          <div v-if="order" class="items-extra">
+            <span>{{ t('common.total') }}</span>
+            <b>{{ amt(order.totalSum) }}</b>
+          </div>
+        </template>
       </div>
     </div>
 
@@ -489,13 +535,18 @@
             </ol>
             <p v-else class="modal-hint">{{ t('saleOrderDetail.routeEmpty') }}</p>
             <div class="mt-3 flex gap-2">
-              <select v-model.number="prodAddWorkshopId" class="field flex-1">
-                <option :value="0" disabled>{{ t('saleOrderDetail.selectWorkshop') }}</option>
-                <option v-for="w in activeWorkshops" :key="w.id" :value="w.id" :disabled="w.id === prodRoute[prodRoute.length - 1]">
+              <select v-model="prodAddWorkshopId" class="field flex-1">
+                <option disabled value="">{{ t('saleOrderDetail.selectWorkshop') }}</option>
+                <option v-for="w in availableProdWorkshops" :key="w.id" :value="String(w.id)">
                   {{ w.name }}
                 </option>
               </select>
-              <button type="button" class="ghost btn-with-icon" :disabled="!prodAddWorkshopId" @click="addRouteStep">
+              <button
+                type="button"
+                class="ghost btn-with-icon"
+                :disabled="!canAddRouteStep"
+                @click.stop.prevent="addRouteStep"
+              >
                 <Plus class="h-4 w-4" />
                 {{ t('saleOrderDetail.addStep') }}
               </button>
@@ -609,16 +660,25 @@ import {
 } from '@/api/sales'
 import { fetchSaleOrderItems, type SaleOrderItem } from '@/api/saleOrderItems'
 import {
+  DEFAULT_SPACER_MM,
+  glassFormula,
+  glassLineAmount,
+  glassPackageMeters,
+  isGlassPackage,
+  packageThicknessMm,
+} from '@/utils/glassPackage'
+import {
   createSaleOrderWaste,
   deleteSaleOrderWaste,
   fetchSaleOrderWastes,
   type SaleOrderWaste,
 } from '@/api/saleOrderWastes'
 import { fetchGoods, type Goods } from '@/api/goods'
+import { fetchStekloCatalog, type StekloFormula } from '@/api/steklopaket'
 import { fetchMyDiscountLimit } from '@/api/discountRules'
 import { formatApiError } from '@/api/http'
 import { useFilialScope } from '@/composables/useFilialScope'
-import { formatDate, formatDateOnly, formatKg, formatOrderDate, money } from '@/utils/format'
+import { amountToText, formatDate, formatDateOnly, formatKg, formatOrderDate, money } from '@/utils/format'
 import { BASE_CURRENCY, currencySymbol, formatRate, moneyIn, type CurrencyCode } from '@/utils/currency'
 import { fetchCurrentRate } from '@/api/exchangeRates'
 
@@ -639,6 +699,7 @@ const history = ref<SaleOrderHistory[]>([])
 const images = ref<SaleOrderImage[]>([])
 const wastes = ref<SaleOrderWaste[]>([])
 const goods = ref<Goods[]>([])
+const formulas = ref<StekloFormula[]>([])
 const error = ref<string | null>(null)
 const formError = ref<string | null>(null)
 const saving = ref(false)
@@ -758,6 +819,14 @@ function isServiceGoodsId(goodsId?: number | null) {
 
 /** Kesish qatori kategoriya bilan yozilgan: mahsulot nomi emas, kategoriya chiqadi. */
 function itemProductLabel(it: SaleOrderItem) {
+  if (it.formulaId) {
+    const formula = formulas.value.find((item) => item.id === it.formulaId)
+    const parts = (formula?.layers || []).map((layer) => {
+      const item = goods.value.find((entry) => entry.id === layer.productId)
+      return item?.categoryName || layer.productName || ''
+    }).filter(Boolean)
+    return parts.join('\n') || it.formulaName || it.goodsName || ''
+  }
   if (it.cutCategoryId) {
     const named = goods.value.find((g) => g.categoryId === it.cutCategoryId && g.categoryName)
     if (named?.categoryName) return named.categoryName
@@ -770,7 +839,85 @@ function formatQty(v?: number | null) {
   return new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 4 }).format(Number(v))
 }
 
+function formatFixed(v: number, digits: number) {
+  return new Intl.NumberFormat('uz-UZ', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(Number(v) || 0)
+}
+
+function formulaGlassLayers(it: SaleOrderItem): number {
+  const formula = formulas.value.find((item) => item.id === it.formulaId)
+  const layers = formula?.layers.filter((layer) => layer.type === 'GLASS').length || 0
+  return layers > 0 ? layers : 1
+}
+
+function packagePieces(it: SaleOrderItem): number {
+  return Math.max(0, Math.round(Number(it.count || 0)))
+}
+
+function glassPieces(it: SaleOrderItem): number {
+  return packagePieces(it) * formulaGlassLayers(it)
+}
+
+function glassAreaOf(it: SaleOrderItem): number {
+  return (Number(it.width || 0) * Number(it.height || 0) * glassPieces(it)) / 10000
+}
+
+function packageArea(it: SaleOrderItem): number {
+  return (Number(it.width || 0) * Number(it.height || 0) * packagePieces(it)) / 10000
+}
+
+function layerAmt(v: number) {
+  const rounded = Math.round((Number(v) || 0) * 10) / 10
+  return new Intl.NumberFormat('uz-UZ', {
+    minimumFractionDigits: Number.isInteger(rounded) ? 0 : 1,
+    maximumFractionDigits: 1,
+  }).format(rounded)
+}
+
+function formulaLines(it: SaleOrderItem) {
+  const formula = formulas.value.find((item) => item.id === it.formulaId)
+  if (!formula) return []
+  const area = packageArea(it)
+  const pieces = packagePieces(it)
+  const meters = Number(it.packageMeters || 0)
+  const chitaCount = formula.layers.filter((layer) => layer.type === 'CHITA').length || 1
+  const chitaPrice = Number(it.meterPrice || 0) / chitaCount
+  return formula.layers.map((layer) => {
+    const item = goods.value.find((entry) => entry.id === layer.productId)
+    const name = layer.type === 'CHITA'
+      ? (layer.productName || item?.name || '')
+      : (item?.categoryName || layer.productName || item?.name || '')
+    if (layer.type === 'CHITA') {
+      return {
+        kind: 'CHITA' as const,
+        name,
+        meters,
+        price: chitaPrice,
+        sum: Math.round(meters * chitaPrice * 100) / 100,
+      }
+    }
+    const price = item ? (listPriceIn(item) ?? 0) : 0
+    return {
+      kind: 'GLASS' as const,
+      name,
+      pieces,
+      area,
+      price,
+      sum: Math.round(area * price * 10) / 10,
+    }
+  })
+}
+
+function glassKvmPrice(it: SaleOrderItem): number {
+  const area = glassAreaOf(it)
+  if (!(area > 0)) return 0
+  return Math.round(Number(it.glassAmount || 0) / area)
+}
+
 function itemPieces(it: SaleOrderItem) {
+  if (it.formulaId) return packagePieces(it)
   if (!isWindowGoodsId(it.goodsId)) return Number(it.count || 0)
   const w = Number(it.width || 0)
   const h = Number(it.height || 0)
@@ -782,15 +929,71 @@ function formatInt(v: number) {
   return new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 0 }).format(Math.round(v || 0))
 }
 
+function itemFormula(it: SaleOrderItem): string {
+  if (it.formulaId) return ''
+  if (it.formulaName) return it.formulaName
+  if (!isGlassPackage(it.glassLayers)) return ''
+  const g = goods.value.find((x) => x.id === it.goodsId)
+  const thickness = Number(g?.thickness || 0)
+  const spacer = Number(it.spacerWidthMm || DEFAULT_SPACER_MM)
+  const formula = glassFormula(thickness, Number(it.glassLayers), spacer)
+  const thick = packageThicknessMm(thickness, Number(it.glassLayers), spacer)
+  return formula ? `${formula} · ${thick} mm` : ''
+}
+
+function lineMeters(it: SaleOrderItem) {
+  if (!isGlassPackage(it.glassLayers)) return 0
+  return glassPackageMeters(Number(it.width || 0), Number(it.height || 0), itemPieces(it), Number(it.glassLayers))
+}
+
 function lineSum(it: SaleOrderItem) {
-  return Number(it.count || 0) * Number(it.priceSelling || 0)
+  if (it.formulaId && (it.glassAmount != null || it.assemblyAmount != null)) {
+    return Number(it.glassAmount || 0) + Number(it.assemblyAmount || 0)
+  }
+  return glassLineAmount(Number(it.count || 0), Number(it.priceSelling || 0))
+}
+
+function detailKind(it: SaleOrderItem) {
+  if (it.formulaId) return { cls: 'steklo', label: t('steklopaket.kind') }
+  if (isServiceGoodsId(it.goodsId)) return { cls: 'service', label: t('saleOrderCreate.kindService') }
+  if (isWindowGoodsId(it.goodsId) || it.cutCategoryId || isGlassPackage(it.glassLayers)) {
+    return { cls: 'cut', label: t('saleOrderCreate.kindCut') }
+  }
+  return { cls: 'product', label: t('saleOrderCreate.kindProduct') }
+}
+
+function detailTitle(it: SaleOrderItem) {
+  if (!it.formulaId) return itemProductLabel(it)
+  const name = it.formulaName || it.goodsName || ''
+  const kind = t('steklopaket.kind')
+  return name.startsWith(kind) ? name : `${kind} ${name}`.trim()
 }
 
 const itemsTotal = computed(() => items.value.reduce((sum, it) => sum + lineSum(it), 0))
-const itemsPieces = computed(() => items.value.reduce((sum, it) => sum + itemPieces(it), 0))
-const itemsKvm = computed(() =>
-  items.value.reduce((sum, it) => sum + (isWindowGoodsId(it.goodsId) ? Number(it.count || 0) : 0), 0),
+const itemsGlassPieces = computed(() =>
+  items.value.reduce((sum, it) => {
+    if (it.formulaId) return sum + glassPieces(it)
+    if (isWindowGoodsId(it.goodsId)) return sum + itemPieces(it)
+    return sum + Number(it.count || 0)
+  }, 0),
 )
+const itemsGlassKvm = computed(() =>
+  items.value.reduce((sum, it) => {
+    if (it.formulaId) return sum + glassAreaOf(it)
+    return sum + (isWindowGoodsId(it.goodsId) ? Number(it.count || 0) : 0)
+  }, 0),
+)
+const itemsGlassMoney = computed(() =>
+  items.value.reduce((sum, it) => {
+    if (it.formulaId) return sum + Number(it.glassAmount || 0)
+    if (isWindowGoodsId(it.goodsId)) return sum + lineSum(it)
+    return sum
+  }, 0),
+)
+const itemsPackageCount = computed(() => items.value.reduce((sum, it) => sum + (it.formulaId ? packagePieces(it) : 0), 0))
+const itemsPackageKvm = computed(() => items.value.reduce((sum, it) => sum + (it.formulaId ? packageArea(it) : 0), 0))
+const itemsPackageMeters = computed(() => items.value.reduce((sum, it) => sum + (it.formulaId ? Number(it.packageMeters || 0) : 0), 0))
+const itemsPackageSum = computed(() => items.value.reduce((sum, it) => sum + (it.formulaId ? Number(it.assemblyAmount || 0) : 0), 0))
 const itemsWeight = computed(() => items.value.reduce((sum, it) => sum + Number(it.weightKg || 0), 0))
 const orderWeight = computed(() => (items.value.length ? itemsWeight.value : Number(order.value?.totalWeightKg || 0)))
 
@@ -858,20 +1061,30 @@ const cancelReason = ref('')
 const cancelError = ref<string | null>(null)
 const prodModal = ref(false)
 const prodRoute = ref<number[]>([])
-const prodAddWorkshopId = ref(0)
+const prodAddWorkshopId = ref('')
 const production = ref<ProductionOrder | null>(null)
 const routeHasAdjacentDuplicate = computed(() =>
   prodRoute.value.some((wid, i) => i > 0 && prodRoute.value[i - 1] === wid),
 )
+const availableProdWorkshops = computed(() => {
+  const last = prodRoute.value[prodRoute.value.length - 1]
+  return activeWorkshops.value.filter((w) => w.id !== last)
+})
+const canAddRouteStep = computed(() => {
+  const id = Number(prodAddWorkshopId.value)
+  return Number.isFinite(id) && id > 0 && availableProdWorkshops.value.some((w) => w.id === id)
+})
 
 function workshopName(wid: number) {
   return activeWorkshops.value.find((w) => w.id === wid)?.name || `#${wid}`
 }
 
 function addRouteStep() {
-  if (!prodAddWorkshopId.value) return
-  prodRoute.value.push(prodAddWorkshopId.value)
-  prodAddWorkshopId.value = 0
+  const id = Number(prodAddWorkshopId.value)
+  if (!Number.isFinite(id) || id <= 0) return
+  if (prodRoute.value[prodRoute.value.length - 1] === id) return
+  prodRoute.value = [...prodRoute.value, id]
+  prodAddWorkshopId.value = ''
 }
 
 function moveRouteStep(idx: number, dir: -1 | 1) {
@@ -1063,7 +1276,7 @@ function id() {
 async function load() {
   error.value = null
   try {
-    const [o, its, disc, hist, imgs, w, gs] = await Promise.all([
+    const [o, its, disc, hist, imgs, w, gs, steklo] = await Promise.all([
       fetchSaleOrder(id()),
       fetchSaleOrderItems(id()),
       fetchDiscountHistory(id()),
@@ -1071,6 +1284,7 @@ async function load() {
       fetchSaleOrderImages(id()),
       fetchSaleOrderWastes(id()),
       fetchGoods(),
+      fetchStekloCatalog().catch(() => ({ data: null })),
     ])
     order.value = o.data
     items.value = its.data || []
@@ -1079,6 +1293,7 @@ async function load() {
     images.value = imgs.data || []
     wastes.value = w.data || []
     goods.value = gs.data || []
+    formulas.value = steklo.data?.formulas || []
     await Promise.all([loadDelivery(), loadProduction(), ensureConversionRate()])
   } catch (e) {
     error.value = formatApiError(e, t('common.loadError'))
@@ -1224,12 +1439,15 @@ async function onCancelConfirm() {
 
 async function openProdModal() {
   prodRoute.value = []
-  prodAddWorkshopId.value = 0
+  prodAddWorkshopId.value = ''
   prodNote.value = ''
   prodError.value = null
   prodModal.value = true
   try {
     activeWorkshops.value = (await fetchActiveWorkshops()).data || []
+    if (availableProdWorkshops.value.length === 1) {
+      prodAddWorkshopId.value = String(availableProdWorkshops.value[0]!.id)
+    }
   } catch (e) {
     prodError.value = formatApiError(e, t('saleOrderDetail.workshopsLoadError'))
   }
@@ -1399,6 +1617,91 @@ watch(
 .kind-badge { display: inline-flex; border-radius: 9999px; padding: 0.125rem 0.6rem; font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
 .kind-badge.product { background: #eef2ff; color: #465fff; }
 .kind-badge.service { background: #fff7ed; color: #c2410c; }
+.kind-badge.cut { background: #f2f4f7; color: #475467; }
+.kind-badge.paket { background: #ecfdf3; color: #027a48; }
+.kind-badge.steklo { background: #eef4ff; color: #3538cd; }
+.items-head,
+.item-main,
+.items-foot {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1.6fr) 7.25rem 8.75rem minmax(9rem, 1.1fr) 7.25rem 5.5rem;
+  column-gap: 0.65rem;
+  align-items: center;
+}
+.items-head { padding: 0.55rem 1rem; font-size: 0.75rem; font-weight: 500; color: #667085; }
+.item-card { border-bottom: 1px solid #f2f4f7; }
+.item-main,
+.items-foot { padding: 0.7rem 1rem; }
+.items-foot { background: #f9fafb; font-weight: 600; color: #344054; }
+.product-name { min-width: 0; overflow: hidden; }
+.product-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-product { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.c-size, .c-qty, .c-area, .c-sum, .c-weight { white-space: nowrap; }
+.cell-label { display: none; }
+.items-extra {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding: 0.55rem 1rem;
+  border-top: 1px solid #f2f4f7;
+  font-size: 0.875rem;
+  color: #475467;
+}
+.items-extra b { font-weight: 650; color: #1f2937; }
+.calc {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0 0 0.4rem;
+  padding: 0 1rem 0.35rem;
+}
+.calc-row {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1.6fr) 7.25rem 8.75rem minmax(9rem, 1.1fr) 7.25rem 5.5rem;
+  column-gap: 0.65rem;
+  align-items: baseline;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: #667085;
+}
+.calc-k { grid-column: 2; font-weight: 600; color: #344054; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calc-f { grid-column: 3 / 6; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calc-row b { grid-column: 6; justify-self: start; font-variant-numeric: tabular-nums; font-weight: 650; color: #1f2937; }
+.calc-row.total { margin-top: 0.15rem; padding-top: 0.4rem; border-top: 1px solid #eaecf0; }
+.calc-row.total b { font-size: 0.95rem; }
+.dark .calc { background: rgb(255 255 255 / 4%); }
+.dark .calc-k, .dark .calc-row b { color: rgba(255, 255, 255, 0.92); }
+.dark .calc-row { color: #98a2b3; }
+.dark .calc-row.total { border-color: #1f2937; }
+@media (max-width: 767px) {
+  .calc { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .calc-row { grid-template-columns: 4.5rem minmax(0, 1fr) auto; }
+  .calc-k { grid-column: 1; }
+  .calc-f { grid-column: 2; }
+  .calc-row b { grid-column: 3; }
+}
+.dark .items-foot { background: rgb(255 255 255 / 3%); color: #e5e7eb; }
+.dark .item-card,
+.dark .items-extra { border-color: #1f2937; }
+.dark .items-extra b { color: rgba(255, 255, 255, 0.92); }
+.dark .kind-badge.steklo { background: rgb(70 95 255 / 18%); color: #a5b4fc; }
+.dark .kind-badge.cut { background: rgb(255 255 255 / 8%); color: #d0d5dd; }
+@media (max-width: 767px) {
+  .items-head { display: none; }
+  .item-main { display: flex; flex-wrap: wrap; gap: 0.55rem 0.75rem; }
+  .c-idx { order: 1; }
+  .c-product { order: 2; flex: 1 1 8rem; }
+  .c-size, .c-qty, .c-weight { order: 4; flex: 1 1 5.5rem; }
+  .c-area { order: 5; flex: 1 1 9rem; }
+  .c-sum { order: 6; flex: 1 1 7rem; }
+  .cell-label { display: block; margin-bottom: 0.15rem; font-size: 0.6875rem; font-weight: 600; color: #667085; }
+  .items-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem 0.75rem; }
+  .items-foot .c-product { grid-column: 1 / -1; }
+}
+.meter-note { margin-top: 0.15rem; font-size: 0.75rem; font-weight: 600; color: #027a48; }
+.formula-layers { white-space: pre-line; line-height: 1.35; }
+.items-table .th,
+.items-table .td { white-space: nowrap; vertical-align: middle; }
 .th { padding: 0.75rem 1rem; text-align: left; font-size: 0.75rem; font-weight: 500; color: #6b7280; white-space: nowrap; }
 .td { padding: 0.75rem 1.25rem; font-size: 0.875rem; color: #4b5563; }
 .empty { padding: 2rem 1.25rem; text-align: center; font-size: 0.875rem; color: #6b7280; }
@@ -1544,7 +1847,7 @@ watch(
 .dark .image-delete:hover { background: rgb(127 29 29 / 30%); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn-with-icon { gap: 0.4rem; }
-.ghost:disabled { opacity: 0.6; cursor: wait; }
+.ghost:disabled { opacity: 0.55; cursor: not-allowed; }
 .sum-row .td { border-top: 1px solid #e5e7eb; font-weight: 700; color: #1f2937; }
 .dark .sum-row .td { border-color: #1f2937; color: rgba(255, 255, 255, 0.9); }
 .modal-lg { max-width: 36rem; max-height: calc(100vh - 2rem); overflow-y: auto; }

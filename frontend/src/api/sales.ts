@@ -71,6 +71,14 @@ export interface SaleOrderInitialItem {
   /** Vergul bilan list mahsulotlari: optimizatsiya shulardan tanlaydi. */
   cutCandidateGoodsIds?: string
   cutCategoryId?: number
+  /** Steklo paket: 2 yoki 3. Yuborilmasa oddiy kesish. */
+  glassLayers?: number
+  spacerWidthMm?: number
+  sealantDepthMm?: number
+  formulaId?: number
+  glassAmount?: number
+  meterPrice?: number
+  priceNote?: string
 }
 
 export interface SaleOrderCreatePayload extends SaleOrderPayload {

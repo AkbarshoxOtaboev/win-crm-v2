@@ -104,6 +104,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
     private final SalaryCommissionService salaryCommissionService;
     private final ExchangeRateService exchangeRateService;
     private final SaleOrderItemRepository saleOrderItemRepository;
+    private final uz.script.wincrm.steklopaket.SteklopaketPricingService steklopaketPricing;
 
     private static final Set<String> SELLER_OVERRIDE_ROLES = Set.of("SUPER_ADMIN", "ADMIN", "DIRECTOR");
 
@@ -418,6 +419,7 @@ public class SaleOrderServiceImpl implements SaleOrderService {
             Client client = clientRepository.findById(dto.getClientId())
                     .orElseThrow(() -> new ResourceNotFoundException("Client not found with id: " + dto.getClientId()));
             entity.setClient(client);
+            steklopaketPricing.repriceOrder(entity);
         }
 
         LocalDateTime previousOrderDate = entity.getOrderDate();

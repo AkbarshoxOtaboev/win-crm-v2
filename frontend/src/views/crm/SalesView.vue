@@ -11,20 +11,17 @@
             <option v-for="s in SALE_STATUSES" :key="s" :value="s">{{ t(`saleStatus.${s}`) }}</option>
           </select>
           <div class="range">
-            <CalendarDays class="h-4 w-4 shrink-0 text-gray-400" />
-            <input
+            <DateField
               v-model="dateFrom"
-              type="date"
-              class="range-input"
+              class="range-field"
               :max="dateTo || undefined"
               :title="t('common.from')"
               :aria-label="t('common.from')"
             />
-            <span class="text-gray-400">—</span>
-            <input
+            <span class="range-sep" aria-hidden="true">—</span>
+            <DateField
               v-model="dateTo"
-              type="date"
-              class="range-input"
+              class="range-field"
               :min="dateFrom || undefined"
               :title="t('common.to')"
               :aria-label="t('common.to')"
@@ -146,10 +143,11 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Ban, CalendarDays, Eye, RotateCcw } from 'lucide-vue-next'
+import { Ban, Eye, RotateCcw } from 'lucide-vue-next'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import RowActions from '@/components/crm/RowActions.vue'
@@ -325,12 +323,22 @@ onMounted(reloadSales)
 .dark .status-select { border-color: #374151; background: #111827; color: rgba(255, 255, 255, 0.92); }
 .wholesale-tag { display: inline-flex; border-radius: 9999px; background: #ecfdf3; padding: 0.125rem 0.5rem; font-size: 0.6875rem; font-weight: 600; color: #027a48; }
 .dark .wholesale-tag { background: rgba(18, 183, 106, 0.15); color: #6ce9a6; }
-.range { display: inline-flex; height: 2.5rem; align-items: center; gap: 0.5rem; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0 0.625rem; font-size: 0.875rem; }
-.range-input { width: 8.25rem; border: 0; background: transparent; padding: 0; font-size: 0.875rem; color: inherit; outline: none; }
-.range-reset { display: inline-flex; height: 1.5rem; width: 1.5rem; align-items: center; justify-content: center; border-radius: 0.375rem; color: #6b7280; }
+.range { display: inline-flex; height: 2.5rem; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+.range-field {
+  height: 2.5rem;
+  width: 9.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid #d1d5db;
+  background: transparent;
+  padding: 0 0.625rem;
+  font-size: 0.875rem;
+  color: inherit;
+}
+.range-sep { color: #9ca3af; flex-shrink: 0; }
+.range-reset { display: inline-flex; height: 2.5rem; width: 2.5rem; align-items: center; justify-content: center; border-radius: 0.5rem; border: 1px solid #d1d5db; color: #6b7280; }
 .range-reset:hover { background: #f3f4f6; color: #465fff; }
-.dark .range { border-color: #374151; color: #e5e7eb; }
-.dark .range-input { color-scheme: dark; }
+.dark .range-field,
+.dark .range-reset { border-color: #374151; color: #e5e7eb; }
 .dark .range-reset:hover { background: rgba(255, 255, 255, 0.06); }
 .btn { display: inline-flex; height: 2.5rem; align-items: center; justify-content: center; border-radius: 0.5rem; background: #465fff; padding: 0 1rem; font-size: 0.875rem; font-weight: 500; color: #fff; white-space: nowrap; }
 .create-btn { margin-left: auto; min-width: 11.5rem; padding: 0 1.5rem; flex-shrink: 0; }

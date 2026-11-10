@@ -109,21 +109,33 @@ public final class CuttingCalculator {
         }
         // To'liq panjara qoldiqlariga (masalan 260×40) boshqa yo'nalishda sig'adigan bo'laklar ham shu listga kiradi.
         int capacity = p.layout(in, 1, p.grid + MAX_QUANTITY).pieces;
-        p.perSheet = capacity;
-        if (capacity > 0) {
-            Group full = p.layout(in, 1, capacity);
+        Group full = capacity > 0 ? p.layout(in, 1, capacity) : null;
+        // To'liq list chegaradan oshsa, kamroq bo'lak qo'yiladi — qolgani keyingi listga ketadi.
+        if (full != null && WasteLimit.active(in.maxScrapPercent(), in.wasteWidthCm(), in.wasteHeightCm())
+                && !withinLimit(in, pw, ph, full)) {
+            for (int n = capacity - 1; n >= 1; n--) {
+                Group candidate = p.layout(in, 1, n);
+                if (withinLimit(in, pw, ph, candidate)) {
+                    full = candidate;
+                    break;
+                }
+            }
+        }
+        int per = full == null ? 0 : full.pieces;
+        p.perSheet = per;
+        if (per > 0) {
             BigDecimal placed = area(pw, ph).multiply(BigDecimal.valueOf(full.pieces));
             p.fullScrap = area(in.sheetWidth(), in.sheetHeight()).subtract(placed).subtract(full.usefulArea).max(BigDecimal.ZERO);
             p.fullRemnants = full.remnants;
         }
         int q = in.quantity();
-        int sheets = (q + capacity - 1) / capacity;
-        int last = q - (sheets - 1) * capacity;
-        if (last == capacity) {
+        int sheets = per == 0 ? 0 : (q + per - 1) / per;
+        int last = per == 0 ? 0 : q - (sheets - 1) * per;
+        if (per > 0 && last == per) {
             p.groups.add(p.layout(in, sheets, last));
-        } else {
+        } else if (per > 0) {
             if (sheets > 1) {
-                p.groups.add(p.layout(in, sheets - 1, capacity));
+                p.groups.add(p.layout(in, sheets - 1, per));
             }
             p.groups.add(p.layout(in, 1, last));
         }
@@ -153,6 +165,20 @@ public final class CuttingCalculator {
 
     private static BigDecimal area(BigDecimal w, BigDecimal h) {
         return w.multiply(h).divide(CM2_PER_M2, AREA_SCALE, RoundingMode.HALF_UP);
+    }
+
+    /** Shu joylashuvdagi to'liq list chiqindi foizi va tasma chegarasiga sig'adimi. */
+    private static boolean withinLimit(CuttingInput in, BigDecimal pw, BigDecimal ph, Group group) {
+        BigDecimal sheetArea = area(in.sheetWidth(), in.sheetHeight());
+        BigDecimal placed = area(pw, ph).multiply(BigDecimal.valueOf(group.pieces));
+        BigDecimal scrap = sheetArea.subtract(placed).subtract(group.usefulArea).max(BigDecimal.ZERO);
+        return WasteLimit.accepts(
+                percent(scrap, sheetArea),
+                group.remnants,
+                in.maxScrapPercent(),
+                in.wasteWidthCm(),
+                in.wasteHeightCm()
+        );
     }
 
     /** To'liq listdagi chiqindi foizi va yaroqsiz tasma chekloviga sig'adimi. */

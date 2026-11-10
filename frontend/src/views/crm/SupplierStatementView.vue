@@ -109,16 +109,16 @@
               {{ t(`suppliers.period.${mode}`) }}
             </button>
           </div>
-          <input v-if="aktMode === 'day'" v-model="aktDay" type="date" class="field sm:w-40" />
+          <DateField v-if="aktMode === 'day'" v-model="aktDay" class="field sm:w-40" />
           <input v-else-if="aktMode === 'month'" v-model="aktMonth" type="month" class="field sm:w-40" />
           <input v-else v-model.number="aktYear" type="number" min="2000" max="2100" class="field year-field" />
           <label class="range-field">
             <span>{{ t('common.from') }}</span>
-            <input v-model="aktFrom" type="date" class="field" />
+            <DateField v-model="aktFrom" class="field" />
           </label>
           <label class="range-field">
             <span>{{ t('common.to') }}</span>
-            <input v-model="aktTo" type="date" class="field" />
+            <DateField v-model="aktTo" class="field" />
           </label>
           <select v-model.number="aktPageSize" class="field pager-size">
             <option v-for="n in PAGE_SIZES" :key="n" :value="n">{{ t('common.perPageN', { n }) }}</option>
@@ -233,7 +233,7 @@
               {{ t(`suppliers.period.${mode}`) }}
             </button>
           </div>
-          <input v-if="payMode === 'day'" v-model="payDay" type="date" class="field sm:w-40" />
+          <DateField v-if="payMode === 'day'" v-model="payDay" class="field sm:w-40" />
           <input v-else-if="payMode === 'month'" v-model="payMonth" type="month" class="field sm:w-40" />
           <input v-else v-model.number="payYear" type="number" min="2000" max="2100" class="field year-field" />
         </div>
@@ -336,6 +336,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

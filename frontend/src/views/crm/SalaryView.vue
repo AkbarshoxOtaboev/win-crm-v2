@@ -231,7 +231,7 @@
           <p v-if="variablePay" class="text-sm text-gray-500">{{ payHint }}</p>
           <div>
             <label class="lbl">{{ t('salary.effectiveFrom') }} *</label>
-            <input v-model="configForm.effectiveFrom" type="date" required class="field" />
+            <DateField v-model="configForm.effectiveFrom" required class="field" />
           </div>
           <div class="flex justify-end gap-2">
             <button type="button" class="h-10 rounded-lg border border-gray-300 px-4 text-sm" @click="configModal = false">{{ t('common.cancel') }}</button>
@@ -244,6 +244,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdminLayout from '@/components/layout/AdminLayout.vue'

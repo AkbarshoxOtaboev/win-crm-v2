@@ -36,6 +36,10 @@ public class ProductionOrder extends FilialScopedEntity {
     @Column(nullable = false)
     private ProductionOrderStatus productionStatus;
 
+    /** Steklopaket sexi boshlanganda chita va germetik chiqimi qilingan. */
+    @Column(name = "materials_issued")
+    private Boolean materialsIssued;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "current_workshop_id")
     private Workshop currentWorkshop;

@@ -13,11 +13,11 @@
         </label>
         <label class="lbl-block">
           {{ t('common.from') }}
-          <input v-model="startDate" type="date" class="field" @change="load" />
+          <DateField v-model="startDate" class="field" @change="load" />
         </label>
         <label class="lbl-block">
           {{ t('sellerDebts.to') }}
-          <input v-model="endDate" type="date" class="field" @change="load" />
+          <DateField v-model="endDate" class="field" @change="load" />
         </label>
         <label class="lbl-block">
           {{ t('sellerDebts.search') }}
@@ -99,6 +99,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'

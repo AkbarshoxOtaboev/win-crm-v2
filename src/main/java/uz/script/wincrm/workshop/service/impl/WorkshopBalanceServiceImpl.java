@@ -345,7 +345,7 @@ public class WorkshopBalanceServiceImpl implements WorkshopBalanceService {
         }
         BigDecimal rate = workshop.getPieceRate() != null ? workshop.getPieceRate() : BigDecimal.ZERO;
         BigDecimal measure = WorkshopPayCalculator.measure(
-                saleOrderItemRepository.findAllBySaleOrderId(saleOrder.getId()), basis);
+                saleOrderItemRepository.findAllBySaleOrderId(saleOrder.getId()), basis, workshop.getName());
         BigDecimal amount = measure.multiply(rate).setScale(2, RoundingMode.HALF_UP);
         return new PayQuote(basis, orderTotal, BigDecimal.ZERO, measure, rate, amount, fx);
     }

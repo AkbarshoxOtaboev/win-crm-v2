@@ -29,6 +29,8 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      timeout: 250ms
+      connect-timeout: 250ms
 
 server:
   port: ${SERVER_PORT:8081}

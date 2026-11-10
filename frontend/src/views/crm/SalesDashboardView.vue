@@ -17,9 +17,9 @@
       <div class="flex flex-wrap items-center gap-2">
         <label class="date-range">
           <CalendarDays class="h-4 w-4 shrink-0 text-gray-400" />
-          <input v-model="startDate" type="date" class="date-input" />
+          <DateField v-model="startDate" class="date-input" />
           <span class="text-gray-400">—</span>
-          <input v-model="endDate" type="date" class="date-input" />
+          <DateField v-model="endDate" class="date-input" />
         </label>
         <button type="button" class="icon-btn" :title="t('salesDashboard.filter')" @click="showFilters = !showFilters">
           <ListFilter class="h-4 w-4" />
@@ -201,6 +201,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'

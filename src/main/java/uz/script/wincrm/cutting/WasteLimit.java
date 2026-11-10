@@ -6,9 +6,10 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Chiqindi foizi va qo'lda kiritilgan yaroqsiz tasma.
- * Tasma berilsa, ingichka tomoni shu o'lchamdan oshmaydigan chiqindi yomon hisoblanadi:
- * 212×15 kiritilsa, 15 sm va undan ingichka har qanday chiqindi tasmasi rad etiladi.
+ * Chiqindi foizi va qo'lda kiritilgan chiqindi chegarasi (en × bo'y).
+ * En=10: listdagi chiqindi tasmasining eni (qalinligi) 10 sm dan oshmasin.
+ * Bo'y=15: gorizontal chiqindi tasmasining bo'yi 15 sm dan oshmasin.
+ * Bitta tomon berilsa — har qanday chiqindi tasmasining ingichka tomoni shu chegaradan oshmasin.
  */
 final class WasteLimit {
 
@@ -46,14 +47,28 @@ final class WasteLimit {
         return true;
     }
 
-    /** Chiqindining ingichka tomoni kiritilgan o'lcham ichiga sig'sa, bu tasma yaroqsiz. */
+    /**
+     * Chiqindi tasmasi qalinligi belgilangan en/bo'ydan katta bo'lsa — yaroqsiz (reja rad).
+     */
     static boolean forbidden(BigDecimal width, BigDecimal height, BigDecimal wasteWidthCm, BigDecimal wasteHeightCm) {
-        BigDecimal thin = width.min(height);
-        if (positive(wasteWidthCm) && positive(wasteHeightCm)) {
-            return thin.compareTo(wasteWidthCm.min(wasteHeightCm)) <= 0;
+        boolean hasW = positive(wasteWidthCm);
+        boolean hasH = positive(wasteHeightCm);
+        if (!hasW && !hasH) {
+            return false;
         }
-        BigDecimal limit = positive(wasteWidthCm) ? wasteWidthCm : wasteHeightCm;
-        return limit != null && thin.compareTo(limit) <= 0;
+
+        if (hasW && hasH) {
+            // Vertikal tasma (en ≤ bo'y): qalinlik = en → en chegarasi
+            // Gorizontal tasma (bo'y < en): qalinlik = bo'y → bo'y chegarasi
+            if (width.compareTo(height) <= 0) {
+                return width.compareTo(wasteWidthCm) > 0;
+            }
+            return height.compareTo(wasteHeightCm) > 0;
+        }
+
+        BigDecimal thin = width.min(height);
+        BigDecimal limit = hasW ? wasteWidthCm : wasteHeightCm;
+        return thin.compareTo(limit) > 0;
     }
 
     private static boolean positive(BigDecimal value) {

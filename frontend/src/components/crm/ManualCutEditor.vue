@@ -14,7 +14,16 @@
       </header>
 
       <div class="mce-tools">
-        <button type="button" class="mce-tool" :disabled="!canRotate" @click="rotateSelected">↻ {{ t('cutEditor.rotate') }}</button>
+        <button
+          type="button"
+          class="mce-tool"
+          :class="{ active: remnantOnly }"
+          :disabled="readonly"
+          :title="t('cutEditor.remnantOnlyHint')"
+          @click="toggleRemnantOnly"
+        >
+          {{ t('cutEditor.remnantOnly') }}
+        </button>
         <button type="button" class="mce-tool danger" :disabled="!selectedOnBoard" @click="removeSelected">🗑 {{ t('cutEditor.remove') }}</button>
         <span class="mce-sep" />
         <button type="button" class="mce-tool" :title="t('cutEditor.zoomOut')" @click="zoomBy(-1)">−</button>
@@ -56,9 +65,11 @@
         </label>
         <label class="mce-label" :title="t('cutEditor.wasteStripHint')">
           {{ t('cutEditor.wasteStrip') }}
-          <input v-model="wasteW" class="mce-num" type="number" min="0" step="0.1" placeholder="212" :aria-label="t('cutEditor.wasteWidth')" />
+          <input v-model="wasteW" class="mce-num" type="number" min="0" step="1" :aria-label="t('cutEditor.wasteWidth')" />
+          <span class="mce-dim">{{ t('cutEditor.wasteWidthShort') }}</span>
           ×
-          <input v-model="wasteH" class="mce-num" type="number" min="0" step="0.1" placeholder="15" :aria-label="t('cutEditor.wasteHeight')" />
+          <input v-model="wasteH" class="mce-num" type="number" min="0" step="1" :aria-label="t('cutEditor.wasteHeight')" />
+          <span class="mce-dim">{{ t('cutEditor.wasteHeightShort') }}</span>
           sm
         </label>
         <template v-if="!readonly">
@@ -70,11 +81,21 @@
             :options="sheetPickOptions"
             :placeholder="t('cutEditor.addSheet')"
             :search-placeholder="t('cutEditor.sheetSearch')"
-            @update:model-value="(v: number) => (addGoodsId = v)"
+            @update:model-value="(v: number) => (addGoodsId = Number(v) || 0)"
           />
-          <button type="button" class="mce-tool" :disabled="!addGoodsId" @click="addBoard">+ {{ t('cutEditor.addSheet') }}</button>
+          <button type="button" class="mce-tool" :disabled="!addGoodsId || !sheetPickOptions.length" @click="addBoard">
+            + {{ t('cutEditor.addSheet') }}
+          </button>
           <button type="button" class="mce-tool" :disabled="!unplaced.length" @click="autoPlaceAll">{{ t('cutEditor.autoPlace') }}</button>
-          <button type="button" class="mce-tool" @click="rebuild">{{ t('cutEditor.reset') }}</button>
+          <button
+            type="button"
+            class="mce-tool"
+            :disabled="planCycling"
+            :title="t('cutEditor.advisorHint')"
+            @click="dialog = 'advice'"
+          >
+            {{ t('cutEditor.advisor') }}
+          </button>
         </template>
         <span class="mce-legend">
           <b class="ok">ok</b> {{ t('cutEditor.statusOk').replace(/^ok — /, '') }}
@@ -94,17 +115,19 @@
             <span class="mce-head-title">{{ t('cutEditor.sheetTitle', { n: bi + 1, total: boards.length, w: fmt(board.w), h: fmt(board.h) }) }}</span>
             <span v-if="board.parts.length" class="mce-pct" :class="tone(usage(board))">{{ pct(usage(board)) }}%</span>
             <span v-else class="mce-pct bad">{{ t('cutEditor.emptySheet') }}</span>
-            <span class="mce-muted">{{ kindLabel(board) }}<template v-if="board.name"> · {{ board.name }}</template></span>
-            <span class="mce-chip useful">{{ t('cutEditor.usefulArea', { area: m2(freeArea(board, true)), pct: shareOf(freeArea(board, true), board.w * board.h) }) }}</span>
-            <span class="mce-chip scrap">{{ t('cutEditor.scrapArea', { area: m2(freeArea(board, false)), pct: shareOf(freeArea(board, false), board.w * board.h) }) }}</span>
-            <button
-              v-if="!board.parts.length && !readonly"
-              type="button"
-              class="mce-tool danger small"
-              @click="removeBoard(board)"
-            >
-              {{ t('cutEditor.removeEmpty') }}
-            </button>
+            <span class="mce-muted" :title="board.name || undefined">{{ kindLabel(board) }}<template v-if="board.name"> · {{ board.name }}</template></span>
+            <div class="mce-head-meta">
+              <span class="mce-chip useful">{{ t('cutEditor.usefulArea', { area: m2(freeArea(board, true)), pct: shareOf(freeArea(board, true), board.w * board.h) }) }}</span>
+              <span class="mce-chip scrap">{{ t('cutEditor.scrapArea', { area: m2(freeArea(board, false)), pct: shareOf(freeArea(board, false), board.w * board.h) }) }}</span>
+              <button
+                v-if="!board.parts.length && !readonly"
+                type="button"
+                class="mce-tool danger small"
+                @click="removeBoard(board)"
+              >
+                {{ t('cutEditor.removeEmpty') }}
+              </button>
+            </div>
           </div>
           <div class="mce-frame">
             <svg
@@ -225,9 +248,9 @@
                 />
               </template>
             </svg>
-            <span class="mce-dim-h">{{ fmt(board.h) }} sm</span>
+            <span class="mce-dim-h">{{ t('cutEditor.dimHeight', { n: fmt(board.h) }) }}</span>
           </div>
-          <div class="mce-dim-w" :style="{ width: `${board.w * scale}px` }">{{ fmt(board.w) }} sm</div>
+          <div class="mce-dim-w" :style="{ width: `${board.w * scale}px` }">{{ t('cutEditor.dimWidth', { n: fmt(board.w) }) }}</div>
         </section>
       </div>
 
@@ -278,6 +301,22 @@
               <button type="button" class="mce-tool" @click="dialog = null; closeAfterSave = false">{{ t('cutEditor.cancel') }}</button>
             </div>
           </template>
+          <template v-else-if="dialog === 'advice'">
+            <h3>{{ t('cutEditor.advisor') }}</h3>
+            <p class="mce-advice">{{ adviceText }}</p>
+            <div class="mce-actions">
+              <button
+                v-if="advice.mode !== 'none'"
+                type="button"
+                class="mce-primary"
+                :disabled="planCycling"
+                @click="applyAdvice"
+              >
+                {{ advice.mode === 'place' ? t('cutEditor.autoPlace') : t('cutEditor.adviceApply') }}
+              </button>
+              <button type="button" class="mce-tool" @click="dialog = null">{{ t('cutEditor.cancel') }}</button>
+            </div>
+          </template>
           <template v-else>
             <h3>{{ t('cutEditor.leaveTitle') }}</h3>
             <div class="mce-actions">
@@ -320,24 +359,50 @@ import {
   type PlaceCheck,
 } from './manualCut'
 
-const props = defineProps<{
-  orderId: number
-  initial: EdLayout
-  planLayout: EdLayout
-  expected: Map<number, number>
-  allowedGoods: Record<number, number[]>
-  sheetOptions: EditorSheetOption[]
-  minRemnantWidthCm: number
-  minRemnantHeightCm: number
-  planRevision?: number
-  readonly?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    orderId: number
+    initial: EdLayout
+    planLayout: EdLayout
+    expected: Map<number, number>
+    allowedGoods: Record<number, number[]>
+    sheetOptions: EditorSheetOption[]
+    minRemnantWidthCm: number
+    minRemnantHeightCm: number
+    planRevision?: number
+    readonly?: boolean
+    maxScrapPercent?: number | null
+    wasteWidthCm?: number | null
+    wasteHeightCm?: number | null
+  }>(),
+  {
+    maxScrapPercent: null,
+    wasteWidthCm: null,
+    wasteHeightCm: null,
+  },
+)
 
 const emit = defineEmits<{
   close: []
   saved: [ManualLayout]
-  replan: [payload: { maxScrapPercent: number; wasteWidthCm: number | null; wasteHeightCm: number | null }]
+  replan: [payload: {
+    maxScrapPercent: number
+    wasteWidthCm: number | null
+    wasteHeightCm: number | null
+    source?: 'REMNANT' | 'SHEET' | 'SHEET_FIRST' | 'MIXED'
+    allowRotate?: boolean
+    planVariant?: number
+    clearWaste?: boolean
+  }]
 }>()
+
+const PLAN_COUNT = 3
+/** 1: avval qoldiq, qolgani list · 2: avval list, qolgani qoldiq · 3: ikkalasi, chiqindisiz */
+const PLAN_VARIANTS = [
+  { source: 'REMNANT' as const, allowRotate: true, scrapBoost: 0, clearWaste: false },
+  { source: 'SHEET_FIRST' as const, allowRotate: true, scrapBoost: 0, clearWaste: false },
+  { source: 'MIXED' as const, allowRotate: true, scrapBoost: 0, clearWaste: false, zeroScrap: true },
+]
 
 const { t } = useI18n()
 
@@ -346,11 +411,40 @@ const DEFAULT_ZOOM = 0.7
 const ZOOM_MIN = 0.1
 const ZOOM_MAX = 4
 const ZOOM_PRESETS = [10, 20, 30, 40, 50, 60, 70]
-const PER_ROW = 3
 const HISTORY_LIMIT = 50
 const PALETTE = PART_PALETTE
 
 const draftKey = `wincrm_cut_draft_${props.orderId}`
+const prefsKey = `wincrm_cut_prefs_${props.orderId}`
+
+function readPrefs() {
+  try {
+    const raw = localStorage.getItem(prefsKey)
+    if (!raw) return null
+    return JSON.parse(raw) as { maxScrap?: number; wasteW?: string; wasteH?: string }
+  } catch {
+    return null
+  }
+}
+
+function writePrefs() {
+  localStorage.setItem(
+    prefsKey,
+    JSON.stringify({
+      maxScrap: maxScrap.value,
+      wasteW: wasteW.value,
+      wasteH: wasteH.value,
+    }),
+  )
+}
+
+function initialWaste(prop: number | null | undefined, stored?: string) {
+  if (stored != null && stored !== '') return stored
+  if (prop != null && Number(prop) > 0) return String(prop)
+  return ''
+}
+
+const savedPrefs = readPrefs()
 const kerf = Number(props.initial.kerfCm) || 0
 const boards = ref<EdBoard[]>(clone(props.initial.boards))
 const unplaced = ref<EdPart[]>(clone(props.initial.unplaced))
@@ -358,20 +452,31 @@ const history = ref<string[]>([])
 const savedSnapshot = ref(snapshot())
 const selectedId = ref<string | null>(null)
 const zoom = ref(DEFAULT_ZOOM)
-const gridStep = ref(1)
-const maxScrap = ref(8)
-const wasteW = ref('')
-const wasteH = ref('')
+const gridStep = ref(0)
+const maxScrap = ref(
+  savedPrefs?.maxScrap != null && Number.isFinite(savedPrefs.maxScrap)
+    ? savedPrefs.maxScrap
+    : props.maxScrapPercent != null && Number.isFinite(Number(props.maxScrapPercent))
+      ? Number(props.maxScrapPercent)
+      : 8,
+)
+const wasteW = ref(initialWaste(props.wasteWidthCm, savedPrefs?.wasteW))
+const wasteH = ref(initialWaste(props.wasteHeightCm, savedPrefs?.wasteH))
 let replanTimer = 0
 let replanArmed = false
 const addGoodsId = ref(props.sheetOptions[0]?.goodsId || 0)
 const sheetPickOptions = computed(() =>
-  props.sheetOptions.map((o) => ({ value: o.goodsId, label: `${o.name} · ${o.w}×${o.h}` })),
+  props.sheetOptions.map((o) => ({ value: o.goodsId, label: o.name })),
 )
+/** Faqat ombor/reja qoldiqlaridan joylash — butun listdan olmasin. */
+const remnantOnly = ref(false)
+/** 0..2 — «Rejadan qayta qurish» bosilganda aylanadi. */
+const planVariant = ref(0)
+const planCycling = ref(false)
 const trayOpen = ref(true)
 const toast = ref('')
 const saving = ref(false)
-const dialog = ref<null | 'errors' | 'unplaced' | 'leave'>(null)
+const dialog = ref<null | 'errors' | 'unplaced' | 'leave' | 'advice'>(null)
 const closeAfterSave = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 
@@ -533,8 +638,39 @@ function locate(partId: string) {
 }
 
 function allowed(board: EdBoard, itemId: number) {
+  if (remnantOnly.value && board.kind === 'sheet') return false
   const list = props.allowedGoods[itemId]
   return !list?.length || list.includes(board.goodsId)
+}
+
+function applyRemnantOnlyFilter(layout: { boards: EdBoard[]; unplaced: EdPart[] }) {
+  if (!remnantOnly.value) return layout
+  const boards: EdBoard[] = []
+  const unplaced = [...layout.unplaced]
+  for (const board of layout.boards) {
+    if (board.kind === 'sheet') {
+      unplaced.push(...board.parts)
+      continue
+    }
+    boards.push(board)
+  }
+  return { boards, unplaced }
+}
+
+function toggleRemnantOnly() {
+  if (props.readonly) return
+  remnantOnly.value = !remnantOnly.value
+  if (remnantOnly.value) {
+    commit(() => {
+      const next = applyRemnantOnlyFilter({ boards: boards.value, unplaced: unplaced.value })
+      boards.value = next.boards
+      unplaced.value = next.unplaced
+    })
+    trayOpen.value = true
+  }
+  replanArmed = true
+  queueReplan()
+  say(remnantOnly.value ? t('cutEditor.remnantOnlyOn') : t('cutEditor.remnantOnlyOff'))
 }
 
 function takeOut(partId: string) {
@@ -587,10 +723,22 @@ function removeSelected() {
 }
 
 function addBoard() {
-  const opt = props.sheetOptions.find((o) => o.goodsId === addGoodsId.value)
-  if (!opt) return
+  const id = Number(addGoodsId.value)
+  const opt = props.sheetOptions.find((o) => Number(o.goodsId) === id)
+  if (!opt || !opt.w || !opt.h) {
+    say(t('cutEditor.addSheetNone'))
+    return
+  }
   commit(() => {
-    boards.value.push({ id: newId('b'), kind: 'sheet', goodsId: opt.goodsId, name: opt.name, w: opt.w, h: opt.h, parts: [] })
+    boards.value.push({
+      id: newId('b'),
+      kind: 'sheet',
+      goodsId: opt.goodsId,
+      name: opt.name,
+      w: Number(opt.w),
+      h: Number(opt.h),
+      parts: [],
+    })
   })
   nextTick(() => scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: 'smooth' }))
 }
@@ -632,16 +780,93 @@ function wasteCm(raw: string) {
   return raw === '' || !Number.isFinite(n) || n <= 0 ? null : n
 }
 
+function currentPlanVariant() {
+  const base = PLAN_VARIANTS[planVariant.value] || PLAN_VARIANTS[0]!
+  if (remnantOnly.value && (base.source === 'SHEET' || base.source === 'SHEET_FIRST')) {
+    return {
+      source: 'REMNANT' as const,
+      allowRotate: base.allowRotate,
+      scrapBoost: base.scrapBoost,
+      clearWaste: base.clearWaste,
+      zeroScrap: base.zeroScrap,
+    }
+  }
+  return base
+}
+
+function emitPlanReplan(fromFields = false) {
+  writePrefs()
+  const pct = Number(maxScrap.value)
+  const base = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 8
+  const variant = currentPlanVariant()
+  const scrapCap = !fromFields && variant.zeroScrap
+    ? 0
+    : Math.min(100, Math.max(0, base + (fromFields ? 0 : variant.scrapBoost)))
+  emit('replan', {
+    maxScrapPercent: scrapCap,
+    wasteWidthCm: !fromFields && variant.clearWaste ? null : wasteCm(wasteW.value),
+    wasteHeightCm: !fromFields && variant.clearWaste ? null : wasteCm(wasteH.value),
+    source: variant.source,
+    allowRotate: variant.allowRotate,
+    planVariant: planVariant.value,
+    clearWaste: fromFields ? false : Boolean(variant.clearWaste),
+  })
+}
+
+let replanFromFields = false
+let adviceApplied = false
+
+type AdviceMode = 'none' | 'place' | 'fields' | 'plan'
+
+function scrapPercent(board: EdBoard) {
+  const area = board.w * board.h
+  if (!area || !board.parts.length) return 0
+  return (freeArea(board, false) / area) * 100
+}
+
+const advice = computed(() => {
+  const raw = Number(maxScrap.value)
+  const cap = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 8
+  const over = (board: EdBoard) => scrapPercent(board) > cap + 0.05
+  const filled = boards.value.filter((board) => board.parts.length)
+  const worst = (list: EdBoard[]) => (list.length ? Math.max(...list.map(scrapPercent)) : 0)
+  const overRemnant = filled.filter((board) => (board.kind === 'stock' || board.kind === 'remnant') && over(board))
+  const overFullSheet = filled.filter((board) => board.kind === 'sheet' && over(board) && usage(board) >= 70)
+  const partialHigh = filled.filter((board) => board.kind === 'sheet' && over(board) && usage(board) < 70)
+  if (unplaced.value.length) {
+    return { mode: 'place' as AdviceMode, variant: null, key: 'unplaced' as const, n: unplaced.value.length, pct: '', cap: '' }
+  }
+  if (overRemnant.length) {
+    return { mode: 'plan' as AdviceMode, variant: 1, key: 'remnant' as const, n: 0, pct: pct(worst(overRemnant)), cap: pct(cap) }
+  }
+  if (overFullSheet.length) {
+    return { mode: 'fields' as AdviceMode, variant: null, key: 'sheet' as const, n: 0, pct: pct(worst(overFullSheet)), cap: pct(cap) }
+  }
+  if (filled.length && !filled.some((board) => board.kind === 'stock' || board.kind === 'remnant')) {
+    return { mode: 'plan' as AdviceMode, variant: 0, key: 'remnantFirst' as const, n: 0, pct: '', cap: '' }
+  }
+  if (partialHigh.length) {
+    return { mode: 'none' as AdviceMode, variant: null, key: 'partial' as const, n: 0, pct: pct(worst(partialHigh)), cap: '' }
+  }
+  return { mode: 'none' as AdviceMode, variant: null, key: 'ok' as const, n: 0, pct: '', cap: '' }
+})
+
+const adviceText = computed(() => {
+  const tip = advice.value
+  if (tip.key === 'unplaced') return t('cutEditor.adviceUnplaced', { n: tip.n })
+  if (tip.key === 'remnant') return t('cutEditor.adviceRemnantOver', { pct: tip.pct, cap: tip.cap })
+  if (tip.key === 'sheet') return t('cutEditor.adviceSheetOver', { pct: tip.pct, cap: tip.cap })
+  if (tip.key === 'remnantFirst') return t('cutEditor.adviceTryRemnant')
+  if (tip.key === 'partial') return t('cutEditor.advicePartial', { pct: tip.pct })
+  return t('cutEditor.adviceOk')
+})
+
 function queueReplan() {
-  if (!replanArmed || props.readonly) return
+  if (props.readonly) return
+  replanFromFields = true
   window.clearTimeout(replanTimer)
   replanTimer = window.setTimeout(() => {
-    const pct = Number(maxScrap.value)
-    emit('replan', {
-      maxScrapPercent: Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 8,
-      wasteWidthCm: wasteCm(wasteW.value),
-      wasteHeightCm: wasteCm(wasteH.value),
-    })
+    emitPlanReplan(true)
   }, 400)
 }
 
@@ -649,22 +874,49 @@ watch([maxScrap, wasteW, wasteH], queueReplan)
 
 watch(() => props.planRevision, (rev, prev) => {
   if (!rev || rev === prev) return
+  const fromAdvice = adviceApplied
+  const fromFields = replanFromFields
+  adviceApplied = false
+  replanFromFields = false
   commit(() => {
-    const fresh = clone(props.planLayout)
+    const fresh = applyRemnantOnlyFilter(clone(props.planLayout))
     boards.value = fresh.boards
     unplaced.value = fresh.unplaced
   })
   selectedId.value = null
-  say(t('cutEditor.replanned'))
+  planCycling.value = false
+  say(
+    fromAdvice
+      ? t('cutEditor.adviceApplied')
+      : fromFields
+        ? t('cutEditor.replanned')
+        : t('cutEditor.planVariantApplied', { n: planVariant.value + 1, total: PLAN_COUNT }),
+  )
 })
 
-function rebuild() {
-  commit(() => {
-    const fresh = clone(props.planLayout)
-    boards.value = fresh.boards
-    unplaced.value = fresh.unplaced
-  })
-  selectedId.value = null
+function applyAdvice() {
+  if (props.readonly || planCycling.value) return
+  const tip = advice.value
+  dialog.value = null
+  if (tip.mode === 'place') {
+    autoPlaceAll()
+    return
+  }
+  if (tip.mode === 'none') return
+  adviceApplied = true
+  planCycling.value = true
+  replanArmed = true
+  if (tip.mode === 'fields') {
+    replanFromFields = true
+    emitPlanReplan(true)
+  } else if (tip.variant != null) {
+    planVariant.value = tip.variant
+    replanFromFields = false
+    emitPlanReplan(false)
+  }
+  window.setTimeout(() => {
+    planCycling.value = false
+  }, 15000)
 }
 
 function toCm(svg: Element, board: EdBoard, clientX: number, clientY: number) {
@@ -842,8 +1094,10 @@ function fit() {
   const el = scroller.value
   const widest = Math.max(...boards.value.map((b) => b.w), 1)
   if (!el) return
-  const room = el.clientWidth - 40 - PER_ROW * 60
-  zoom.value = Math.floor(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, room / (PER_ROW * widest * BASE_PX_PER_CM))) * 100) / 100
+  const style = getComputedStyle(el)
+  const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+  const room = el.clientWidth - pad - 52
+  zoom.value = Math.floor(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, room / (widest * BASE_PX_PER_CM))) * 100) / 100
 }
 function onWheel(e: WheelEvent) {
   if (!e.ctrlKey) return
@@ -873,9 +1127,10 @@ async function doSave() {
     const res = await saveManualLayout(props.orderId, JSON.stringify(layout))
     savedSnapshot.value = snapshot()
     localStorage.removeItem(draftKey)
+    writePrefs()
     say(t('cutEditor.saved'))
     if (res.data) emit('saved', res.data)
-    if (closeAfterSave.value) emit('close')
+    emit('close')
   } catch (e) {
     say(formatApiError(e))
   } finally {
@@ -971,6 +1226,14 @@ onBeforeUnmount(() => {
 .mce-title { font-size: 1.05rem; font-weight: 600; margin: 0; }
 .mce-grow { flex: 1; }
 .mce-muted { color: #667085; font-size: 0.8125rem; }
+.mce-head .mce-muted {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
 .mce-icon {
   width: 2.25rem;
   height: 2.25rem;
@@ -1020,6 +1283,12 @@ onBeforeUnmount(() => {
 .mce-tool.small { height: 1.75rem; }
 .mce-tool:disabled { opacity: 0.45; cursor: default; }
 .mce-tool.danger:not(:disabled) { border-color: #fda29b; color: #b42318; }
+.mce-tool.active:not(:disabled) {
+  border-color: #12b76a;
+  background: #ecfdf3;
+  color: #067647;
+  font-weight: 600;
+}
 .mce-zoom {
   display: inline-flex;
   align-items: center;
@@ -1063,6 +1332,7 @@ onBeforeUnmount(() => {
   font-size: 0.8125rem;
 }
 .mce-num { width: 4.2rem; }
+.mce-dim { font-size: 0.75rem; color: #98a2b3; }
 .mce-legend { margin-left: auto; font-size: 0.75rem; color: #667085; }
 .mce-legend .ok { color: #067647; }
 .mce-legend .bad { color: #b42318; }
@@ -1070,28 +1340,43 @@ onBeforeUnmount(() => {
   flex: 1;
   overflow: auto;
   padding: 1rem 1.25rem 2rem;
-  display: grid;
-  grid-template-columns: repeat(3, max-content);
-  align-content: start;
-  align-items: start;
-  gap: 1rem 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
 }
 .mce-sheet {
   padding: 0.5rem;
   border-radius: 0.75rem;
   border: 2px solid transparent;
   box-sizing: content-box;
+  min-width: 20rem;
+  flex: 0 0 auto;
 }
 .mce-sheet.target { border-color: #465fff; background: rgb(70 95 255 / 6%); }
 .mce-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.15rem 0.4rem;
   margin-bottom: 0.4rem;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
 }
-.mce-head-title { font-weight: 600; }
+.mce-head-title {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mce-head-meta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.25rem;
+}
 .mce-frame { display: flex; align-items: center; gap: 0.35rem; }
 .mce-svg { display: block; touch-action: none; box-shadow: 0 1px 3px rgb(16 24 40 / 12%); }
 .mce-bg { fill: #fff; }
@@ -1183,6 +1468,7 @@ onBeforeUnmount(() => {
   padding: 1.25rem;
 }
 .mce-dialog h3 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; }
+.mce-advice { margin: 0 0 1rem; font-size: 0.875rem; line-height: 1.45; color: #344054; }
 .mce-errors { max-height: 14rem; overflow: auto; margin: 0 0 0.75rem; padding-left: 1.1rem; list-style: disc; font-size: 0.875rem; color: #b42318; }
 .mce-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
 
@@ -1199,5 +1485,6 @@ onBeforeUnmount(() => {
 :global(html.dark) .mce-bg { fill: #1f242f; }
 :global(html.dark) .mce-grid { stroke: #2b313d; }
 :global(html.dark) .mce-tray-toggle { color: rgba(255, 255, 255, 0.85); }
+:global(html.dark) .mce-advice { color: rgba(255, 255, 255, 0.85); }
 :global(html.dark) .mce-unplaced.target { background: rgb(240 68 56 / 15%); }
 </style>

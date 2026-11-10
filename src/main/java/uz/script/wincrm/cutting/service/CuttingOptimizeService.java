@@ -33,6 +33,8 @@ import uz.script.wincrm.sale.SaleOrderWaste;
 import uz.script.wincrm.sale.repository.SaleOrderItemRepository;
 import uz.script.wincrm.sale.repository.SaleOrderRepository;
 import uz.script.wincrm.sale.repository.SaleOrderWasteRepository;
+import uz.script.wincrm.steklopaket.SteklopaketFormulaLayer;
+import uz.script.wincrm.steklopaket.SteklopaketLayerType;
 import uz.script.wincrm.stock.StockPieces;
 import uz.script.wincrm.stock.service.StockService;
 import uz.script.wincrm.utils.Status;
@@ -106,7 +108,7 @@ public class CuttingOptimizeService {
     @Transactional
     public ManualLayoutResponse saveManualLayout(Long saleOrderId, String layout) {
         SaleOrder order = order(saleOrderId);
-        checkManualLayout(layout, windowItems(saleOrderId));
+        checkManualLayout(layout, cutLines(windowItems(saleOrderId)));
         order.setCutManualLayoutPrevious(order.getCutManualLayout());
         order.setCutManualLayout(layout);
         order.setCutManualSavedAt(LocalDateTime.now());
@@ -129,7 +131,7 @@ public class CuttingOptimizeService {
     }
 
     /** Detallar soni buyurtmadagidan farq qilmasligi kerak: varaqdagi + joylanmagan = buyurtma jami. */
-    private void checkManualLayout(String layout, List<SaleOrderItem> windows) {
+    private void checkManualLayout(String layout, List<CutLine> lines) {
         JsonNode root;
         try {
             root = new ObjectMapper().readTree(layout);
@@ -148,13 +150,13 @@ public class CuttingOptimizeService {
         for (JsonNode part : root.path("unplaced")) {
             counted.merge(part.path("itemId").asLong(), 1, Integer::sum);
         }
-        for (SaleOrderItem item : windows) {
-            int have = counted.getOrDefault(item.getId(), 0);
-            if (have != pieces(item)) {
-                throw new BadRequestException(item.getWidth() + "×" + item.getHeight()
-                        + ": kartada " + have + " ta, buyurtmada " + pieces(item) + " ta detal");
+        for (CutLine line : lines) {
+            int have = counted.getOrDefault(line.lineId(), 0);
+            if (have != line.quantity()) {
+                throw new BadRequestException(line.goods().getName() + " " + line.item().getWidth() + "×" + line.item().getHeight()
+                        + ": kartada " + have + " ta, buyurtmada " + line.quantity() + " ta detal");
             }
-            counted.remove(item.getId());
+            counted.remove(line.lineId());
         }
         if (!counted.isEmpty()) {
             throw new BadRequestException("Kartada buyurtmaga tegishli bo'lmagan detal bor");
@@ -167,7 +169,8 @@ public class CuttingOptimizeService {
         List<SaleOrderItem> windows = windowItems(saleOrderId);
         List<CuttingAllocation> saved = allocationRepository.findBySaleOrder_Id(saleOrderId);
         if (saved.isEmpty()) {
-            return suggestUnlocked(order, windows, DEFAULT_KERF, DEFAULT_EDGE, DEFAULT_EDGE, true, true, null, null, null);
+            return suggestUnlocked(order, windows, DEFAULT_KERF, DEFAULT_EDGE, DEFAULT_EDGE, true,
+                    CuttingPlanSolver.SourcePolicy.REMNANT_FIRST, null, null, null);
         }
         return savedView(order, windows, saved);
     }
@@ -183,7 +186,7 @@ public class CuttingOptimizeService {
         BigDecimal edgeWidth = request == null || request.getMinRemnantWidthCm() == null ? edge : request.getMinRemnantWidthCm();
         BigDecimal edgeHeight = request == null || request.getMinRemnantHeightCm() == null ? edge : request.getMinRemnantHeightCm();
         boolean rotate = request == null || request.getAllowRotate() == null || request.getAllowRotate();
-        boolean fromRemnant = request == null || request.getSource() == null || !"SHEET".equalsIgnoreCase(request.getSource());
+        CuttingPlanSolver.SourcePolicy policy = CuttingPlanSolver.sourcePolicy(request == null ? null : request.getSource());
         BigDecimal maxScrap = request == null ? null : request.getMaxScrapPercent();
         BigDecimal wasteWidth = request == null ? null : request.getWasteWidthCm();
         BigDecimal wasteHeight = request == null ? null : request.getWasteHeightCm();
@@ -194,7 +197,7 @@ public class CuttingOptimizeService {
         if (maxScrap != null && (maxScrap.signum() < 0 || maxScrap.compareTo(BigDecimal.valueOf(100)) > 0)) {
             throw new BadRequestException("Chiqindi foizi 0 dan 100 gacha bo'lishi kerak");
         }
-        return suggestUnlocked(order, windowItems(saleOrderId), kerf, edgeWidth, edgeHeight, rotate, fromRemnant, maxScrap, wasteWidth, wasteHeight);
+        return suggestUnlocked(order, windowItems(saleOrderId), kerf, edgeWidth, edgeHeight, rotate, policy, maxScrap, wasteWidth, wasteHeight);
     }
 
     @Transactional
@@ -209,11 +212,12 @@ public class CuttingOptimizeService {
         }
         List<SaleOrderItem> windows = windowItems(saleOrderId);
         applyRules(windows, request);
-        Map<Long, SaleOrderItem> byId = new HashMap<>();
-        for (SaleOrderItem item : windows) {
-            byId.put(item.getId(), item);
+        List<CutLine> expected = cutLines(windows);
+        Map<Long, CutLine> byLine = new HashMap<>();
+        for (CutLine cut : expected) {
+            byLine.put(cut.lineId(), cut);
         }
-        if (request.getLines() == null || request.getLines().size() != windows.size()) {
+        if (request.getLines() == null || request.getLines().size() != expected.size()) {
             throw new BadRequestException("Har bir oyna qatori uchun taqsimot kerak");
         }
 
@@ -222,13 +226,14 @@ public class CuttingOptimizeService {
         List<Job> jobs = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
         for (CuttingOptimizeRequest.Line line : request.getLines()) {
-            SaleOrderItem item = byId.get(line.getSaleOrderItemId());
-            if (item == null || !seen.add(item.getId())) {
+            CutLine cut = byLine.get(line.getSaleOrderItemId());
+            if (cut == null || !seen.add(cut.lineId())) {
                 throw new BadRequestException("Oyna qatori topilmadi: " + line.getSaleOrderItemId());
             }
-            int pieces = pieces(item);
+            SaleOrderItem item = cut.item();
+            int pieces = cut.quantity();
             Set<Long> allowed = new HashSet<>();
-            for (Goods goods : candidatesFor(item, catalog)) {
+            for (Goods goods : candidatesFor(item, cut.goods(), catalog)) {
                 allowed.add(goods.getId());
             }
             List<SheetCut> sheets = new ArrayList<>();
@@ -255,7 +260,7 @@ public class CuttingOptimizeService {
             } else {
                 int sheetQty = line.getSheetQuantity() == null ? 0 : line.getSheetQuantity();
                 if (sheetQty > 0) {
-                    Goods goods = item.getGoods();
+                    Goods goods = cut.goods();
                     if (goods.getWidth() == null || goods.getHeight() == null) {
                         throw new BadRequestException("Mahsulotda list o'lchami yo'q: " + goods.getName());
                     }
@@ -279,22 +284,22 @@ public class CuttingOptimizeService {
                 if (!warehouse.getId().equals(remnant.getWarehouse().getId())) {
                     throw new BadRequestException("Qoldiq boshqa omborda");
                 }
-                CuttingResultResponse cut = cut(remnant.getWidth(), remnant.getHeight(), item, pick.getQuantity());
-                int usedSheets = cut.getSheetsNeeded() == null ? 0 : cut.getSheetsNeeded();
+                CuttingResultResponse layout = cut(remnant.getWidth(), remnant.getHeight(), item, pick.getQuantity());
+                int usedSheets = layout.getSheetsNeeded() == null ? 0 : layout.getSheetsNeeded();
                 int left = remnantLeft.getOrDefault(remnant.getId(), remnant.getPieceCount());
                 if (usedSheets > left) {
                     throw new BadRequestException("Qoldiq yetarli emas (" + remnant.getWidth() + "×" + remnant.getHeight() + ")");
                 }
                 remnantLeft.put(remnant.getId(), left - usedSheets);
                 fromRemnants += pick.getQuantity();
-                remnants.add(new RemnantCut(item, remnant, pick.getQuantity(), usedSheets, cut));
+                remnants.add(new RemnantCut(item, remnant, pick.getQuantity(), usedSheets, layout));
             }
 
             int fromPlanned = 0;
             List<PlannedCut> planned = new ArrayList<>();
             List<CuttingOptimizeRequest.PlannedPick> plannedPicks = line.getPlanned() == null ? List.of() : line.getPlanned();
             for (CuttingOptimizeRequest.PlannedPick pick : plannedPicks) {
-                Goods goods = pick.getGoodsId() == null ? item.getGoods()
+                Goods goods = pick.getGoodsId() == null ? cut.goods()
                         : goodsRepository.findById(pick.getGoodsId())
                         .orElseThrow(() -> new ResourceNotFoundException("Mahsulot topilmadi: " + pick.getGoodsId()));
                 if (!allowed.contains(goods.getId())) {
@@ -304,18 +309,28 @@ public class CuttingOptimizeService {
                 planned.add(new PlannedCut(item, goods, pick.getWidth(), pick.getHeight(), pick.getQuantity()));
             }
             if (fromSheets + fromRemnants + fromPlanned != pieces) {
-                throw new BadRequestException(item.getGoods().getName() + ": listdan va qoldiqdan olingan dona jami " + pieces + " bo'lishi kerak");
+                throw new BadRequestException(cut.goods().getName() + ": listdan va qoldiqdan olingan dona jami " + pieces + " bo'lishi kerak");
             }
-            jobs.add(new Job(item, sheets, remnants, planned));
+            jobs.add(new Job(item, cut.goods(), pieces, sheets, remnants, planned));
         }
-        if (!seen.containsAll(byId.keySet())) {
+        if (!seen.containsAll(byLine.keySet())) {
             throw new BadRequestException("Har bir oyna qatori uchun taqsimot kerak");
         }
 
+        List<Job> ready = new ArrayList<>();
         for (Job job : jobs) {
+            Job normalized = withAvailableSheetStock(warehouse, job);
+            if (normalized != null) {
+                ready.add(normalized);
+            }
+        }
+        if (ready.isEmpty()) {
+            throw new BadRequestException("Omborda yetarli list yo'q — optimizatsiya qilinadigan oyna topilmadi");
+        }
+        for (Job job : ready) {
             moveSheetStock(warehouse, job);
         }
-        for (Job job : jobs) {
+        for (Job job : ready) {
             for (SheetCut row : job.sheets) {
                 saveAllocation(order, row.item, CuttingAllocation.Source.SHEET, null, row.sheet, row.pieces);
                 recordOffcuts(order, warehouse, row.sheet, row.cut);
@@ -331,7 +346,7 @@ public class CuttingOptimizeService {
                 recordOffcuts(order, warehouse, row.remnant.getGoods(), row.cut);
             }
         }
-        for (Job job : jobs) {
+        for (Job job : ready) {
             for (PlannedCut row : job.planned) {
                 CuttingResultResponse cut = cut(row.width, row.height, row.item, row.quantity);
                 int usedSheets = cut.getSheetsNeeded() == null ? 0 : cut.getSheetsNeeded();
@@ -359,34 +374,41 @@ public class CuttingOptimizeService {
             BigDecimal edgeWidth,
             BigDecimal edgeHeight,
             boolean rotate,
-            boolean fromRemnant,
+            CuttingPlanSolver.SourcePolicy policy,
             BigDecimal maxScrapPercent,
             BigDecimal wasteWidthCm,
             BigDecimal wasteHeightCm
     ) {
+        CuttingPlanSolver.SourcePolicy mode = policy == null ? CuttingPlanSolver.SourcePolicy.REMNANT_FIRST : policy;
         List<Goods> catalog = windowCatalog();
-        List<GlassRemnant> stock = stockRemnants(order, windows, catalog);
-        Map<String, List<SaleOrderItem>> groups = new LinkedHashMap<>();
+        List<CutLine> cuts = cutLines(windows);
+        List<GlassRemnant> stock = stockRemnants(order, cuts, catalog);
+        Long warehouseId = order.getWarehouse() != null ? order.getWarehouse().getId() : null;
+        Map<Long, BigDecimal> sheetBudget = new HashMap<>();
+        Map<String, List<CutLine>> groups = new LinkedHashMap<>();
         Map<Long, List<Goods>> candidates = new HashMap<>();
-        for (SaleOrderItem item : windows) {
-            List<Goods> list = candidatesFor(item, catalog);
-            candidates.put(item.getId(), list);
+        for (CutLine cut : cuts) {
+            List<Goods> list = stockedCandidates(cut.goods(), candidatesFor(cut.item(), cut.goods(), catalog), warehouseId);
+            candidates.put(cut.lineId(), list);
             String key = list.stream().map(g -> String.valueOf(g.getId())).sorted().reduce((a, b) -> a + "," + b).orElse("");
-            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(item);
+            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(cut);
         }
         Map<Long, Assignment> planned = new HashMap<>();
-        for (List<SaleOrderItem> group : groups.values()) {
+        for (List<CutLine> group : groups.values()) {
             if (group.isEmpty()) {
                 continue;
             }
-            List<Goods> sheets = candidates.get(group.getFirst().getId());
+            List<Goods> sheets = candidates.get(group.getFirst().lineId());
+            if (sheets == null || sheets.isEmpty()) {
+                continue;
+            }
             Set<Long> ids = new HashSet<>();
             for (Goods goods : sheets) {
                 ids.add(goods.getId());
             }
             List<Demand> demands = new ArrayList<>();
-            for (SaleOrderItem item : group) {
-                demands.add(new Demand(item.getId(), item.getWidth(), item.getHeight(), pieces(item)));
+            for (CutLine cut : group) {
+                demands.add(new Demand(cut.lineId(), cut.item().getWidth(), cut.item().getHeight(), cut.quantity()));
             }
             List<SheetChoice> choices = sheets.stream()
                     .map(g -> new SheetChoice(g.getId(), g.getWidth(), g.getHeight()))
@@ -397,17 +419,19 @@ public class CuttingOptimizeService {
                     .toList();
             try {
                 for (Assignment assignment : CuttingPlanSolver.plan(
-                        demands, choices, rems, kerf, edgeWidth, edgeHeight, rotate, fromRemnant,
+                        demands, choices, rems, kerf, edgeWidth, edgeHeight, rotate, mode,
                         maxScrapPercent, wasteWidthCm, wasteHeightCm)) {
-                    planned.put(assignment.itemId(), assignment);
+                    if (fitsSheetBudget(assignment, group, warehouseId, sheetBudget)) {
+                        planned.put(assignment.itemId(), assignment);
+                    }
                 }
             } catch (BadRequestException ignored) {
                 // Bu oila sig'masa, qator o'z listidan to'liq ko'rsatiladi va qo'lda tuzatiladi.
             }
         }
         List<CuttingOptimizeResponse.Line> lines = new ArrayList<>();
-        for (SaleOrderItem item : windows) {
-            lines.add(toSuggestedLine(item, planned.get(item.getId()), candidates.get(item.getId()), kerf, edgeWidth, rotate));
+        for (CutLine cut : cuts) {
+            lines.add(toSuggestedLine(cut, planned.get(cut.lineId()), candidates.get(cut.lineId()), kerf, edgeWidth, rotate));
         }
         return CuttingOptimizeResponse.builder()
                 .saleOrderId(order.getId())
@@ -418,7 +442,12 @@ public class CuttingOptimizeService {
                 .minRemnantCm(edgeWidth)
                 .minRemnantWidthCm(edgeWidth)
                 .minRemnantHeightCm(edgeHeight)
-                .source(fromRemnant ? "REMNANT" : "SHEET")
+                .source(switch (mode) {
+                    case SHEET_ONLY -> "SHEET";
+                    case SHEET_FIRST -> "SHEET_FIRST";
+                    case MIXED -> "MIXED";
+                    default -> "REMNANT";
+                })
                 .lines(lines)
                 .remnants(stock.stream().map(this::toStock).toList())
                 .build();
@@ -430,7 +459,7 @@ public class CuttingOptimizeService {
             byItem.computeIfAbsent(row.getSaleOrderItem().getId(), k -> new ArrayList<>()).add(row);
         }
         List<Goods> catalog = windowCatalog();
-        List<GlassRemnant> stock = stockRemnants(order, windows, catalog);
+        List<GlassRemnant> stock = stockRemnants(order, cutLines(windows), catalog);
         BigDecimal kerf = windows.isEmpty() ? null : windows.getFirst().getCutKerfMm();
         BigDecimal edge = windows.isEmpty() ? null : windows.getFirst().getCutMinRemnantCm();
         return CuttingOptimizeResponse.builder()
@@ -474,28 +503,227 @@ public class CuttingOptimizeService {
         }
     }
 
-    /** Boshqa list turidan kesilgan dona (va shu listdan chiqqan qoldiq) shu listning kv.m idan tushadi. */
-    private void moveSheetStock(Warehouse warehouse, Job job) {
-        Goods from = job.item.getGoods();
-        Map<Long, int[]> piecesByGoods = new LinkedHashMap<>();
+    /**
+     * Omborda yo'q (yoki yetarli kv.m bo'lmagan) boshqa list turini rejadah ishlatmaslik.
+     * Buyurtmadagi o'z mahsuloti har doim qoladi — undan kesishda stock ko'chirish yo'q.
+     */
+    private List<Goods> stockedCandidates(Goods own, List<Goods> candidates, Long warehouseId) {
+        if (warehouseId == null || candidates == null || candidates.isEmpty()) {
+            return candidates == null ? List.of() : candidates;
+        }
+        Long ownId = own != null ? own.getId() : null;
+        List<Goods> out = new ArrayList<>();
+        for (Goods goods : candidates) {
+            if (ownId != null && ownId.equals(goods.getId())) {
+                out.add(goods);
+                continue;
+            }
+            BigDecimal available = stockService.getAvailableStock(goods.getId(), warehouseId);
+            if (available != null && available.signum() > 0) {
+                out.add(goods);
+            }
+        }
+        if (out.isEmpty() && own != null && own.getWidth() != null && own.getHeight() != null) {
+            out.add(own);
+        }
+        return out;
+    }
+
+    private BigDecimal pieceKvm(SaleOrderItem item, int quantity) {
+        return item.getWidth().multiply(item.getHeight())
+                .multiply(BigDecimal.valueOf(quantity))
+                .divide(BigDecimal.valueOf(10_000), StockPieces.SCALE, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal availableSheetStock(Long goodsId, Long warehouseId, Map<Long, BigDecimal> budget) {
+        return budget.computeIfAbsent(goodsId, id -> {
+            BigDecimal available = stockService.getAvailableStock(id, warehouseId);
+            return available == null ? BigDecimal.ZERO : available;
+        });
+    }
+
+    /** Rejadagi boshqa listlar ombor kv.m byudjetiga sig'sa — byudjetdan ayiradi. */
+    private boolean fitsSheetBudget(
+            Assignment assignment,
+            List<CutLine> group,
+            Long warehouseId,
+            Map<Long, BigDecimal> budget
+    ) {
+        if (warehouseId == null || assignment == null) {
+            return true;
+        }
+        CutLine cut = null;
+        for (CutLine row : group) {
+            if (row.lineId() == assignment.itemId()) {
+                cut = row;
+                break;
+            }
+        }
+        if (cut == null || cut.goods() == null) {
+            return true;
+        }
+        SaleOrderItem item = cut.item();
+        Long ownId = cut.goods().getId();
+        Map<Long, Integer> need = new LinkedHashMap<>();
+        if (assignment.sheets() != null) {
+            for (CuttingPlanSolver.SheetUse use : assignment.sheets()) {
+                if (use.goodsId() != ownId) {
+                    need.merge(use.goodsId(), use.pieces(), Integer::sum);
+                }
+            }
+        }
+        if (assignment.picks() != null) {
+            for (Pick pick : assignment.picks()) {
+                if (pick.planned() && pick.goodsId() != ownId) {
+                    need.merge(pick.goodsId(), pick.quantity(), Integer::sum);
+                }
+            }
+        }
+        Map<Long, BigDecimal> trial = new HashMap<>();
+        for (Map.Entry<Long, Integer> entry : need.entrySet()) {
+            BigDecimal kvm = pieceKvm(item, entry.getValue());
+            BigDecimal left = availableSheetStock(entry.getKey(), warehouseId, budget).subtract(trial.getOrDefault(entry.getKey(), BigDecimal.ZERO));
+            if (left.compareTo(kvm) < 0) {
+                return false;
+            }
+            trial.merge(entry.getKey(), kvm, BigDecimal::add);
+        }
+        for (Map.Entry<Long, BigDecimal> entry : trial.entrySet()) {
+            budget.put(entry.getKey(), availableSheetStock(entry.getKey(), warehouseId, budget).subtract(entry.getValue()));
+        }
+        return true;
+    }
+
+    /** Kategoriya kesishida barcha tanlangan listlar; butun list sotuvida faqat boshqa listga o‘tgan qism. */
+    private Map<Long, Integer> sheetsToCharge(Job job) {
+        boolean deferred = job.item.getCutCategory() != null || job.item.formulaPackage();
+        Goods from = job.cutGoods != null ? job.cutGoods : job.item.getGoods();
+        Map<Long, Integer> piecesByGoods = new LinkedHashMap<>();
+        for (SheetCut row : job.sheets) {
+            if (deferred || from == null || !row.sheet.getId().equals(from.getId())) {
+                piecesByGoods.merge(row.sheet.getId(), row.pieces, Integer::sum);
+            }
+        }
+        for (PlannedCut row : job.planned) {
+            if (deferred || from == null || !row.goods.getId().equals(from.getId())) {
+                piecesByGoods.merge(row.goods.getId(), row.quantity, Integer::sum);
+            }
+        }
+        return piecesByGoods;
+    }
+
+    private void chargeChosenSheets(Warehouse warehouse, Job job) {
         Map<Long, Goods> goodsById = new HashMap<>();
         for (SheetCut row : job.sheets) {
-            piecesByGoods.computeIfAbsent(row.sheet.getId(), k -> new int[1])[0] += row.pieces;
             goodsById.put(row.sheet.getId(), row.sheet);
         }
         for (PlannedCut row : job.planned) {
-            piecesByGoods.computeIfAbsent(row.goods.getId(), k -> new int[1])[0] += row.quantity;
             goodsById.put(row.goods.getId(), row.goods);
         }
-        for (Map.Entry<Long, int[]> entry : piecesByGoods.entrySet()) {
-            if (entry.getKey().equals(from.getId())) {
-                continue;
-            }
+        for (Map.Entry<Long, Integer> entry : sheetsToCharge(job).entrySet()) {
             Goods target = goodsById.get(entry.getKey());
-            BigDecimal kvm = job.item.getWidth().multiply(job.item.getHeight())
-                    .multiply(BigDecimal.valueOf(entry.getValue()[0]))
-                    .divide(BigDecimal.valueOf(10_000), StockPieces.SCALE, RoundingMode.HALF_UP);
-            BigDecimal available = stockService.getAvailableStock(target.getId(), warehouse.getId());
+            if (target == null) {
+                throw new BadRequestException("List topilmadi: " + entry.getKey());
+            }
+            BigDecimal kvm = pieceKvm(job.item, entry.getValue());
+            BigDecimal available = stockService.getAvailableStock(entry.getKey(), warehouse.getId());
+            if (available == null || available.compareTo(kvm) < 0) {
+                throw new BadRequestException(target.getName() + " omborida yetarli kv.m yo'q");
+            }
+            stockService.decreaseStock(target.getId(), warehouse.getId(), kvm, StockPieces.derive(target, kvm));
+        }
+    }
+
+    private Map<Long, Integer> alternatePieces(Job job) {
+        Goods from = job.item.getGoods();
+        Map<Long, Integer> piecesByGoods = new LinkedHashMap<>();
+        if (from == null) {
+            return piecesByGoods;
+        }
+        for (SheetCut row : job.sheets) {
+            if (!row.sheet.getId().equals(from.getId())) {
+                piecesByGoods.merge(row.sheet.getId(), row.pieces, Integer::sum);
+            }
+        }
+        for (PlannedCut row : job.planned) {
+            if (!row.goods.getId().equals(from.getId())) {
+                piecesByGoods.merge(row.goods.getId(), row.quantity, Integer::sum);
+            }
+        }
+        return piecesByGoods;
+    }
+
+    private String sheetStockError(Warehouse warehouse, Job job) {
+        Goods from = job.item.getGoods();
+        if (from == null) {
+            return null;
+        }
+        Map<Long, Goods> goodsById = new HashMap<>();
+        for (SheetCut row : job.sheets) {
+            goodsById.put(row.sheet.getId(), row.sheet);
+        }
+        for (PlannedCut row : job.planned) {
+            goodsById.put(row.goods.getId(), row.goods);
+        }
+        for (Map.Entry<Long, Integer> entry : sheetsToCharge(job).entrySet()) {
+            Goods target = goodsById.get(entry.getKey());
+            BigDecimal kvm = pieceKvm(job.item, entry.getValue());
+            BigDecimal available = stockService.getAvailableStock(entry.getKey(), warehouse.getId());
+            if (available == null || available.compareTo(kvm) < 0) {
+                return (target != null ? target.getName() : String.valueOf(entry.getKey())) + " omborida yetarli kv.m yo'q";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Omborda yo'q boshqa listga tayanilgan bo'lsa — shu oynani o'z listidan kesishga qaytaradi.
+     * Omborda bor listlar bo'yicha reja o'zgarishsiz qoladi.
+     */
+    private Job withAvailableSheetStock(Warehouse warehouse, Job job) {
+        if (sheetStockError(warehouse, job) == null) {
+            return job;
+        }
+        Goods own = job.cutGoods != null ? job.cutGoods : job.item.getGoods();
+        if (own == null || own.getWidth() == null || own.getHeight() == null) {
+            return null;
+        }
+        int fromRemnants = 0;
+        for (RemnantCut row : job.remnants) {
+            fromRemnants += row.pieces;
+        }
+        int need = job.cutQuantity - fromRemnants;
+        if (need < 0) {
+            return null;
+        }
+        if (need == 0) {
+            return new Job(job.item, job.cutGoods, 0, List.of(), job.remnants, List.of());
+        }
+        CuttingResultResponse cut = cut(own.getWidth(), own.getHeight(), job.item, need);
+        return new Job(job.item, job.cutGoods, need, List.of(new SheetCut(job.item, own, need, cut)), job.remnants, List.of());
+    }
+
+    /**
+     * Butun list sotuvi: boshqa listdan kesilgan qism o‘z listidan ko‘chiriladi.
+     * Kategoriya kesishi: savdo paytida hech narsa tushmagan, shu yerda tanlangan listlardan ayiriladi.
+     */
+    private void moveSheetStock(Warehouse warehouse, Job job) {
+        if (job.item.getCutCategory() != null || job.item.formulaPackage()) {
+            chargeChosenSheets(warehouse, job);
+            return;
+        }
+        Goods from = job.cutGoods != null ? job.cutGoods : job.item.getGoods();
+        Map<Long, Goods> goodsById = new HashMap<>();
+        for (SheetCut row : job.sheets) {
+            goodsById.put(row.sheet.getId(), row.sheet);
+        }
+        for (PlannedCut row : job.planned) {
+            goodsById.put(row.goods.getId(), row.goods);
+        }
+        for (Map.Entry<Long, Integer> entry : alternatePieces(job).entrySet()) {
+            Goods target = goodsById.get(entry.getKey());
+            BigDecimal kvm = pieceKvm(job.item, entry.getValue());
+            BigDecimal available = stockService.getAvailableStock(entry.getKey(), warehouse.getId());
             if (available == null || available.compareTo(kvm) < 0) {
                 throw new BadRequestException(target.getName() + " omborida yetarli kv.m yo'q");
             }
@@ -559,12 +787,16 @@ public class CuttingOptimizeService {
     }
 
     private List<Goods> candidatesFor(SaleOrderItem item, List<Goods> catalog) {
+        return candidatesFor(item, item.getGoods(), catalog);
+    }
+
+    private List<Goods> candidatesFor(SaleOrderItem item, Goods goods, List<Goods> catalog) {
         List<Goods> picked = new ArrayList<>();
         if (item.getCutCategory() != null && item.getCutCategory().getId() != null) {
             Long categoryId = item.getCutCategory().getId();
-            for (Goods goods : catalog) {
-                if (goods.getCategory() != null && categoryId.equals(goods.getCategory().getId())) {
-                    picked.add(goods);
+            for (Goods candidate : catalog) {
+                if (candidate.getCategory() != null && categoryId.equals(candidate.getCategory().getId())) {
+                    picked.add(candidate);
                 }
             }
         }
@@ -582,27 +814,27 @@ public class CuttingOptimizeService {
                 }
             }
         }
-        if (picked.isEmpty() && item.getGoods() != null) {
-            String family = CuttingPlanSolver.familyKey(item.getGoods().getName(), item.getGoods().getThickness());
-            for (Goods goods : catalog) {
-                if (family.equals(CuttingPlanSolver.familyKey(goods.getName(), goods.getThickness()))) {
-                    picked.add(goods);
+        if (picked.isEmpty() && goods != null) {
+            String family = CuttingPlanSolver.familyKey(goods.getName(), goods.getThickness());
+            for (Goods candidate : catalog) {
+                if (family.equals(CuttingPlanSolver.familyKey(candidate.getName(), candidate.getThickness()))) {
+                    picked.add(candidate);
                 }
             }
         }
-        if (item.getGoods() != null && picked.stream().noneMatch(g -> g.getId().equals(item.getGoods().getId()))) {
-            if (item.getGoods().getWidth() != null && item.getGoods().getHeight() != null) {
-                picked.add(0, item.getGoods());
+        if (goods != null && picked.stream().noneMatch(g -> g.getId().equals(goods.getId()))) {
+            if (goods.getWidth() != null && goods.getHeight() != null) {
+                picked.add(0, goods);
             }
         }
         picked.sort(java.util.Comparator.comparing(Goods::getId));
         return picked;
     }
 
-    private List<GlassRemnant> stockRemnants(SaleOrder order, List<SaleOrderItem> windows, List<Goods> catalog) {
+    private List<GlassRemnant> stockRemnants(SaleOrder order, List<CutLine> cuts, List<Goods> catalog) {
         Set<Long> goodsIds = new HashSet<>();
-        for (SaleOrderItem item : windows) {
-            for (Goods goods : candidatesFor(item, catalog)) {
+        for (CutLine cut : cuts) {
+            for (Goods goods : candidatesFor(cut.item(), cut.goods(), catalog)) {
                 goodsIds.add(goods.getId());
             }
         }
@@ -613,7 +845,7 @@ public class CuttingOptimizeService {
     }
 
     private CuttingOptimizeResponse.Line toSuggestedLine(
-            SaleOrderItem item,
+            CutLine cut,
             Assignment assignment,
             List<Goods> candidates,
             BigDecimal kerf,
@@ -629,8 +861,8 @@ public class CuttingOptimizeService {
                 sheetQty += use.pieces();
             }
         } else if (assignment == null) {
-            sheetQty = pieces(item);
-            uses.add(sheetUse(item.getGoods(), item.getGoods().getId(), sheetQty));
+            sheetQty = cut.quantity();
+            uses.add(sheetUse(cut.goods(), cut.goods().getId(), sheetQty));
         }
         List<CuttingOptimizeResponse.SavedPick> picks = new ArrayList<>();
         if (assignment != null) {
@@ -645,7 +877,7 @@ public class CuttingOptimizeService {
                         .build());
             }
         }
-        return baseLine(item, candidates, kerf, edge, rotate)
+        return baseLine(cut, candidates, kerf, edge, rotate)
                 .sheetQuantity(sheetQty)
                 .sheetUses(uses)
                 .picks(picks)
@@ -696,24 +928,34 @@ public class CuttingOptimizeService {
             BigDecimal edge,
             boolean rotate
     ) {
+        return baseLine(new CutLine(item.getId(), item, item.getGoods(), pieces(item)), candidates, kerf, edge, rotate);
+    }
+
+    private CuttingOptimizeResponse.Line.LineBuilder baseLine(
+            CutLine cut,
+            List<Goods> candidates,
+            BigDecimal kerf,
+            BigDecimal edge,
+            boolean rotate
+    ) {
         List<CuttingOptimizeResponse.SheetOption> options = new ArrayList<>();
         List<Long> ids = new ArrayList<>();
-        for (Goods goods : candidates) {
-            ids.add(goods.getId());
+        for (Goods candidate : candidates) {
+            ids.add(candidate.getId());
             options.add(CuttingOptimizeResponse.SheetOption.builder()
-                    .goodsId(goods.getId())
-                    .goodsName(goods.getName())
-                    .width(goods.getWidth())
-                    .height(goods.getHeight())
+                    .goodsId(candidate.getId())
+                    .goodsName(candidate.getName())
+                    .width(candidate.getWidth())
+                    .height(candidate.getHeight())
                     .build());
         }
         return CuttingOptimizeResponse.Line.builder()
-                .itemId(item.getId())
-                .goodsId(item.getGoods().getId())
-                .goodsName(item.getGoods().getName())
-                .width(item.getWidth())
-                .height(item.getHeight())
-                .count(pieces(item))
+                .itemId(cut.lineId())
+                .goodsId(cut.goods().getId())
+                .goodsName(cut.goods().getName())
+                .width(cut.item().getWidth())
+                .height(cut.item().getHeight())
+                .count(cut.quantity())
                 .kerfMm(kerf)
                 .minRemnantCm(edge)
                 .allowRotate(rotate)
@@ -748,6 +990,7 @@ public class CuttingOptimizeService {
                 .pieceCount(remnant.getPieceCount())
                 .warehouseName(remnant.getWarehouse() != null ? remnant.getWarehouse().getName() : null)
                 .sourceSaleOrderId(remnant.getSourceSaleOrder() != null ? remnant.getSourceSaleOrder().getId() : null)
+                .orderNumber(remnant.getSourceSaleOrder() != null ? remnant.getSourceSaleOrder().orderNumber() : null)
                 .build();
     }
 
@@ -851,8 +1094,11 @@ public class CuttingOptimizeService {
                 .toList();
     }
 
-    /** SaleOrderItem.count oyna uchun kv.m. Dona = kv.m × 10000 / (eni × bo'yi). */
+    /** SaleOrderItem.count oyna uchun kv.m. Dona = kv.m × 10000 / (eni × bo'yi). Formula qatorida count — paket donasi. */
     private int pieces(SaleOrderItem item) {
+        if (item.formulaPackage()) {
+            return wholePieces(item.getCount());
+        }
         BigDecimal width = item.getWidth();
         BigDecimal height = item.getHeight();
         BigDecimal kvm = item.getCount();
@@ -866,7 +1112,52 @@ public class CuttingOptimizeService {
         if (raw.subtract(rounded).abs().compareTo(new BigDecimal("0.05")) > 0) {
             throw new BadRequestException("Oyna donasi butun son bo'lishi kerak");
         }
+        int pieces = rounded.intValue();
+        if (item.glassPackage()) {
+            pieces = pieces * item.getGlassLayers();
+        }
+        return pieces;
+    }
+
+    private int wholePieces(BigDecimal count) {
+        if (count == null || count.signum() <= 0) {
+            throw new BadRequestException("Oyna o'lchami yoki miqdori noto'g'ri");
+        }
+        BigDecimal rounded = count.setScale(0, RoundingMode.HALF_UP);
+        if (count.subtract(rounded).abs().compareTo(new BigDecimal("0.05")) > 0) {
+            throw new BadRequestException("Oyna donasi butun son bo'lishi kerak");
+        }
         return rounded.intValue();
+    }
+
+    /** Formula ikki xil oynadan yig'ilsa, har bir qatlam alohida kesiladi. Dona — paket soni. */
+    private List<CutLine> cutLines(List<SaleOrderItem> windows) {
+        List<CutLine> lines = new ArrayList<>();
+        for (SaleOrderItem item : windows) {
+            List<SteklopaketFormulaLayer> glasses = formulaGlassLayers(item);
+            if (glasses.size() > 1) {
+                int qty = wholePieces(item.getCount());
+                for (SteklopaketFormulaLayer layer : glasses) {
+                    if (layer.getProduct() == null) {
+                        throw new BadRequestException("Oyna qatlami mahsuloti yo'q");
+                    }
+                    lines.add(new CutLine(-layer.getId(), item, layer.getProduct(), qty));
+                }
+            } else {
+                lines.add(new CutLine(item.getId(), item, item.getGoods(), pieces(item)));
+            }
+        }
+        return lines;
+    }
+
+    private List<SteklopaketFormulaLayer> formulaGlassLayers(SaleOrderItem item) {
+        if (!item.formulaPackage() || item.getFormula() == null || item.getFormula().getLayers() == null) {
+            return List.of();
+        }
+        return item.getFormula().getLayers().stream()
+                .filter(layer -> layer.getLayerType() == SteklopaketLayerType.GLASS)
+                .sorted(Comparator.comparing(layer -> layer.getSortOrder() == null ? 0 : layer.getSortOrder()))
+                .toList();
     }
 
     private SaleOrder order(Long id) {
@@ -874,7 +1165,10 @@ public class CuttingOptimizeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Sale order not found with id: " + id));
     }
 
-    private record Job(SaleOrderItem item, List<SheetCut> sheets, List<RemnantCut> remnants, List<PlannedCut> planned) {
+    private record CutLine(long lineId, SaleOrderItem item, Goods goods, int quantity) {
+    }
+
+    private record Job(SaleOrderItem item, Goods cutGoods, int cutQuantity, List<SheetCut> sheets, List<RemnantCut> remnants, List<PlannedCut> planned) {
     }
 
     private record SheetCut(SaleOrderItem item, Goods sheet, int pieces, CuttingResultResponse cut) {

@@ -174,7 +174,7 @@
             <table class="min-w-full">
               <thead>
                 <tr class="border-b border-gray-100 dark:border-gray-800">
-                  <th class="th">#</th>
+                  <th class="th">{{ t('sales.orderNo') }}</th>
                   <th class="th">{{ t('common.date') }}</th>
                   <th class="th">{{ t('clientDetail.seller') }}</th>
                   <th class="th text-end">{{ t('common.total') }}</th>
@@ -194,7 +194,7 @@
                 </tr>
                 <tr v-for="o in recentOrders" :key="o.id" class="order-row border-b border-gray-100 dark:border-gray-800">
                   <td class="td">
-                    <router-link :to="`/sales/${o.id}`" class="font-medium text-brand-500 hover:underline">#{{ o.id }}</router-link>
+                    <router-link :to="`/sales/${o.id}`" class="font-medium text-brand-500 hover:underline">{{ o.orderNumber || o.id }}</router-link>
                   </td>
                   <td class="td whitespace-nowrap">{{ formatDate(o.orderDate) }}</td>
                   <td class="td">{{ o.userFullName || '—' }}</td>
@@ -324,7 +324,7 @@
           </div>
           <label class="lbl">{{ t('clientDetail.nextPaymentDate') }}</label>
           <div class="mt-1 flex flex-wrap gap-2">
-            <input v-model="nextPaymentDate" type="date" class="field max-w-xs" @change="saveNextPayment" />
+            <DateField v-model="nextPaymentDate" class="field max-w-xs" @change="saveNextPayment" />
             <button type="button" class="ghost-btn" @click="clearNextPayment">{{ t('clientDetail.clear') }}</button>
           </div>
         </div>
@@ -458,7 +458,7 @@
           <table class="min-w-full">
             <thead>
               <tr class="border-b border-gray-100 dark:border-gray-800">
-                <th class="th">#</th>
+                <th class="th">{{ t('sales.orderNo') }}</th>
                 <th class="th">{{ t('common.date') }}</th>
                 <th class="th">{{ t('common.warehouse') }}</th>
                 <th class="th">{{ t('clientDetail.seller') }}</th>
@@ -477,7 +477,7 @@
               >
                 <td class="td">
                   <router-link :to="`/sales/${o.id}`" class="font-medium text-brand-500 hover:underline">
-                    #{{ o.id }}
+                    {{ o.orderNumber || o.id }}
                   </router-link>
                 </td>
                 <td class="td whitespace-nowrap">{{ formatDate(o.orderDate) }}</td>
@@ -533,7 +533,7 @@
                     :to="`/sales/${it.saleOrderId}`"
                     class="text-brand-500"
                   >
-                    #{{ it.saleOrderId }}
+                    {{ it.orderNumber || salesById.get(it.saleOrderId)?.orderNumber || it.saleOrderId }}
                   </router-link>
                   <span v-else>—</span>
                 </td>
@@ -619,7 +619,7 @@
                       />
                     </td>
                     <td class="td">
-                      <router-link :to="`/sales/${o.id}`" class="font-medium text-brand-500">#{{ o.id }}</router-link>
+                      <router-link :to="`/sales/${o.id}`" class="font-medium text-brand-500">{{ o.orderNumber || o.id }}</router-link>
                       <div class="text-xs text-gray-500">
                         {{ formatDate(o.orderDate) }} · {{ t('clientDetail.allocation.debtLeft') }}: {{ moneySom(o.debtSum) }}
                       </div>
@@ -743,7 +743,7 @@
                     :to="`/sales/${p.saleOrderId}`"
                     class="text-brand-500"
                   >
-                    #{{ p.saleOrderId }}
+                    {{ p.orderNumber || p.saleOrderId }}
                   </router-link>
                   <span v-else class="text-xs text-warning-600">{{ t('clientDetail.allocation.unallocatedShort') }}</span>
                 </td>
@@ -955,6 +955,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -997,6 +998,7 @@ import { allocatePayments, fetchPaymentsByClient, refundPayment, unallocatePayme
 import { useAuthStore } from '@/stores/auth'
 import { fetchDebtHistoryByClient, sendDebtSmsToClient, type DebtNotificationHistory } from '@/api/debt'
 import { fetchSaleOrderItemsByClient, type SaleOrderItem } from '@/api/saleOrderItems'
+import { glassLineAmount } from '@/utils/glassPackage'
 import { formatApiError } from '@/api/http'
 import { formatDate, formatDateOnly, money, today } from '@/utils/format'
 import { BASE_CURRENCY, CURRENCIES, moneyIn, type CurrencyCode } from '@/utils/currency'
@@ -1361,7 +1363,7 @@ const itemsCost = computed(() =>
   items.value.reduce((s, it) => s + Number(it.priceCost || 0) * Number(it.count || 1), 0),
 )
 const itemsSales = computed(() =>
-  items.value.reduce((s, it) => s + Number(it.priceSelling || 0) * Number(it.count || 1), 0),
+  items.value.reduce((s, it) => s + glassLineAmount(Number(it.count || 0), Number(it.priceSelling || 0)), 0),
 )
 const totalProfit = computed(() => itemsSales.value - itemsCost.value)
 const marginPct = computed(() =>

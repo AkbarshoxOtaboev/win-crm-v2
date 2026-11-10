@@ -5,13 +5,13 @@
       {
         'xl:w-[290px]': isExpanded || isMobileOpen || isHovered,
         'xl:w-[90px]': !isExpanded && !isHovered,
-        'translate-x-0 w-[290px]': isMobileOpen,
-        'max-xl:-translate-x-full max-xl:rtl:translate-x-full': !isMobileOpen,
+        'translate-x-0 w-[290px]': isMobileOpen || isPinned,
+        'max-xl:-translate-x-full max-xl:rtl:translate-x-full': !isMobileOpen && !isPinned,
         'xl:translate-x-0': true,
       },
     ]"
-    @mouseenter="!isExpanded && (isHovered = true)"
-    @mouseleave="isHovered = false"
+    @mouseenter="revealSidebar"
+    @mouseleave="scheduleSidebarClose"
   >
     <div
       :class="[
@@ -23,23 +23,23 @@
         <img
           v-if="isExpanded || isHovered || isMobileOpen"
           class="dark:hidden"
-          src="/images/logo/logo.svg"
-          alt="WinCRM"
-          width="150"
-          height="40"
+          src="/images/logo/logo.svg?v=abat"
+          alt="Abat steklo"
+          width="196"
+          height="32"
         />
         <img
           v-if="isExpanded || isHovered || isMobileOpen"
           class="hidden dark:block"
-          src="/images/logo/logo-dark.svg"
-          alt="WinCRM"
-          width="150"
-          height="40"
+          src="/images/logo/logo-dark.svg?v=abat"
+          alt="Abat steklo"
+          width="196"
+          height="32"
         />
         <img
           v-else
           src="/images/logo/logo-icon.svg"
-          alt="WinCRM"
+          alt="Abat steklo"
           width="32"
           height="32"
         />
@@ -280,7 +280,7 @@ const { t } = useI18n()
 const route = useRoute()
 const auth = useAuthStore()
 
-const { isExpanded, isMobileOpen, isHovered, openSubmenu } = useSidebar()
+const { isExpanded, isMobileOpen, isHovered, isPinned, openSubmenu, revealSidebar, scheduleSidebarClose } = useSidebar()
 
 const isSalesOrdersPath = (path: string) =>
   path === '/sales' || path.startsWith('/sales/create') || /^\/sales\/\d+(?:\/|$)/.test(path)
@@ -457,6 +457,10 @@ const rawMenuGroups = computed<MenuGroup[]>(() => {
           { name: t('nav.transfers'), path: '/stock/transfers', icon: ArrowLeftRight, perm: ['STOCK_VIEW'] },
           { name: t('nav.warehouses'), path: '/warehouses', icon: Package, perm: ['WAREHOUSE_VIEW'] },
           { name: t('nav.goods'), path: '/goods', icon: BoxIcon, perm: ['GOODS_VIEW'] },
+          { name: t('nav.steklopaketFormulas'), path: '/steklopaket/formulas', icon: BoxIcon, perm: ['GOODS_VIEW', 'SALE_ORDER_CREATE'] },
+          ...(auth.canManageTariffs
+            ? [{ name: t('nav.steklopaketTariffs'), path: '/steklopaket/tariffs', icon: BoxIcon }]
+            : []),
         ],
       },
       productionItem,

@@ -4,7 +4,7 @@
     <Backdrop />
     <div
       class="min-w-0 flex-1 transition-all duration-300 ease-in-out"
-      :class="[isExpanded || isHovered ? 'xl:ms-[290px]' : 'xl:ms-[90px]']"
+      :class="[isExpanded ? 'xl:ms-[290px]' : 'xl:ms-[90px]']"
     >
       <app-header />
       <div class="mx-auto min-w-0 max-w-(--breakpoint-2xl) p-4 pb-20 md:p-6 md:pb-6">
@@ -26,6 +26,6 @@ import AppHeader from './AppHeader.vue'
 import { useSidebar } from '@/composables/useSidebar'
 import { useFilialScope } from '@/composables/useFilialScope'
 import Backdrop from './Backdrop.vue'
-const { isExpanded, isHovered } = useSidebar()
+const { isExpanded } = useSidebar()
 const { writeBlocked, writeBlockedMessage } = useFilialScope()
 </script>

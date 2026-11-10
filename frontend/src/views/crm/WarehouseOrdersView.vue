@@ -27,7 +27,7 @@
           {{ t(`warehouseOrders.period.${mode}`) }}
         </button>
       </div>
-      <input v-if="periodMode === 'day'" v-model="dayValue" type="date" class="field sm:w-40" />
+      <DateField v-if="periodMode === 'day'" v-model="dayValue" class="field sm:w-40" />
       <input v-else-if="periodMode === 'month'" v-model="monthValue" type="month" class="field sm:w-40" />
       <input v-else v-model.number="yearValue" type="number" min="2000" max="2100" class="field year-field" />
       <button type="button" class="btn ms-auto" :disabled="writeBlocked" @click="goCreate">{{ t('warehouseOrders.newInbound') }}</button>
@@ -118,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'

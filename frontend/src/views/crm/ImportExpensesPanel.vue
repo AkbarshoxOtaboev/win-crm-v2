@@ -20,11 +20,11 @@
       <div class="filter-row">
         <label class="lbl-block filter-date">
           {{ t('common.from') }}
-          <input v-model="filterFrom" type="date" class="field field-plain" :max="filterTo || undefined" @change="load" />
+          <DateField v-model="filterFrom" class="field field-plain" :max="filterTo || undefined" @change="load" />
         </label>
         <label class="lbl-block filter-date">
           {{ t('common.to') }}
-          <input v-model="filterTo" type="date" class="field field-plain" :min="filterFrom || undefined" @change="load" />
+          <DateField v-model="filterTo" class="field field-plain" :min="filterFrom || undefined" @change="load" />
         </label>
         <div class="filter-order">
           <span class="lbl-block-label">{{ t('expenses.importOrder') }}</span>
@@ -253,7 +253,7 @@
             </div>
             <div>
               <label for="import-date" class="lbl">{{ t('common.date') }} <span class="req">*</span></label>
-              <input id="import-date" v-model="form.expenseDate" type="date" required class="field" />
+              <DateField id="import-date" v-model="form.expenseDate" required class="field" />
             </div>
           </div>
 
@@ -335,6 +335,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, Coins, DollarSign, Plus, RefreshCw, Ship, X } from 'lucide-vue-next'

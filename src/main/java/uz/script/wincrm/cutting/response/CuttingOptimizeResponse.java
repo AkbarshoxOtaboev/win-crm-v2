@@ -83,5 +83,6 @@ public class CuttingOptimizeResponse {
         private Integer pieceCount;
         private String warehouseName;
         private Long sourceSaleOrderId;
+        private String orderNumber;
     }
 }

@@ -330,6 +330,7 @@ public class DashboardServiceImpl implements DashboardService {
                     .paymentId(p.getId())
                     .paymentDate(p.getPaymentDate())
                     .saleOrderId(order.getId())
+                    .orderNumber(order.orderNumber())
                     .orderDate(order.getOrderDate())
                     .clientId(p.getClient() != null ? p.getClient().getId() : null)
                     .clientFullName(p.getClient() != null ? p.getClient().getFullName() : null)
@@ -408,13 +409,13 @@ public class DashboardServiceImpl implements DashboardService {
                     .filter(i -> i.getStatus() != Status.DELETED && i.getGoods() != null && i.getCount() != null)
                     .toList();
             BigDecimal itemsTotal = items.stream()
-                    .map(i -> i.getCount().multiply(nz(i.getPriceSelling())))
+                    .map(SaleOrderItem::lineAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
 
             BigDecimal orderCost = BigDecimal.ZERO;
             if (itemsTotal.signum() > 0) {
                 for (SaleOrderItem item : items) {
-                    BigDecimal share = item.getCount().multiply(nz(item.getPriceSelling()))
+                    BigDecimal share = item.lineAmount()
                             .divide(itemsTotal, 10, RoundingMode.HALF_UP);
                     BigDecimal itemRevenue = revenue.multiply(share).setScale(2, RoundingMode.HALF_UP);
                     BigDecimal unitCost = unitCostForProfit(item, order, landedCosts);

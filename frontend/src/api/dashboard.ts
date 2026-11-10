@@ -80,6 +80,7 @@ export interface FxDifferenceRow {
   paymentId: number
   paymentDate: string
   saleOrderId: number
+  orderNumber?: string | null
   orderDate?: string | null
   clientId?: number | null
   clientFullName?: string | null

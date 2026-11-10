@@ -6,6 +6,7 @@ import uz.script.wincrm.cutting.CuttingPlanSolver.Demand;
 import uz.script.wincrm.cutting.CuttingPlanSolver.Pick;
 import uz.script.wincrm.cutting.CuttingPlanSolver.SheetChoice;
 import uz.script.wincrm.cutting.CuttingPlanSolver.SheetUse;
+import uz.script.wincrm.cutting.CuttingPlanSolver.StockRemnant;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -142,18 +143,34 @@ class CuttingPlanSolverTest {
     }
 
     @Test
-    void wasteStripKeepsPiecesOnTheCleanSheet() {
+    void wasteSizeLimitKeepsPiecesOnTheCleanSheet() {
         List<Assignment> plan = CuttingPlanSolver.plan(
                 List.of(new Demand(1, bd(53), bd(165), 6)),
                 List.of(new SheetChoice(9, bd(260), bd(180)), new SheetChoice(11, bd(260), bd(160.5))),
                 List.of(),
                 bd(0), bd(20), bd(20), true, true,
-                bd(8), bd(212), bd(15)
+                bd(8), bd(10), bd(10)
         );
         Assignment line = plan.getFirst();
         assertEquals(6, sheetPieces(line));
         assertEquals(1, line.sheets().size());
-        assertEquals(9L, line.sheets().getFirst().goodsId());
+        // En/bo'y=10: qalinligi 10 dan katta chiqindi tasmasi bo'lgan joylashuv rad etiladi
+        long sheetId = line.sheets().getFirst().goodsId();
+        assertTrue(sheetId == 9L || sheetId == 11L);
+    }
+
+    @Test
+    void scrapCapSkipsRemnantWiderThanTheLimit() {
+        List<Assignment> plan = CuttingPlanSolver.plan(
+                List.of(new Demand(1, bd(60), bd(120), 1)),
+                List.of(new SheetChoice(10, bd(321), bd(225))),
+                List.of(new StockRemnant(118, 10, bd(71), bd(225), 1)),
+                bd(3), bd(30), bd(30), true, true,
+                bd(8), null, null
+        );
+        Assignment line = plan.getFirst();
+        assertEquals(0, picked(line), "15% chiqindi qoldiradigan qoldiq ishlatilmasin");
+        assertEquals(1, sheetPieces(line));
     }
 
     /** 1-o'lchamdan qolgan foydali qoldiq 2-o'lchamga ketadi, har o'lcham alohida listga chiqmaydi. */

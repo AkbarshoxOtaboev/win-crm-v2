@@ -83,6 +83,15 @@
               <option v-for="w in activeWarehouses" :key="w.id" :value="w.id">{{ w.name }}</option>
             </select>
           </label>
+          <label class="date-compact lbl">
+            {{ t('saleOrderCreate.todayDate') }}
+            <DateField
+              v-model="form.orderDate"
+              required
+              class="field"
+              :aria-label="t('saleOrderCreate.todayDate')"
+            />
+          </label>
           <label class="seller-inline seller-compact">
             <select
               v-model.number="form.userId"
@@ -122,27 +131,21 @@
               >
                 {{ t('saleOrderCreate.addClient') }}
               </button>
+              <label class="date-compact due-inline lbl">
+                {{ t('saleOrderCreate.dueDate') }}
+                <DateField
+                  v-model="form.plannedReadyDate"
+                  required
+                  class="field"
+                  :min="form.orderDate || undefined"
+                  :aria-label="t('saleOrderCreate.dueDate')"
+                />
+              </label>
             </div>
             <p v-if="form.clientId > 0 && balanceError" class="client-debt">{{ balanceError }}</p>
             <p v-else-if="form.clientId > 0" class="client-debt">
               {{ t('saleOrderCreate.debt') }}: {{ clientDebtLine }}
             </p>
-          </label>
-
-          <label class="lbl">
-            {{ t('common.date') }}
-            <input v-model="form.orderDate" type="date" required class="field" />
-          </label>
-
-          <label class="lbl">
-            {{ t('saleOrderCreate.dueDate') }}
-            <input
-              v-model="form.plannedReadyDate"
-              type="date"
-              required
-              class="field"
-              :min="form.orderDate || undefined"
-            />
           </label>
         </div>
         </div>
@@ -152,10 +155,9 @@
       <template v-if="form.saleType">
       <p v-if="orderFinal" class="items-locked">{{ t('saleOrderCreate.itemsLocked') }}</p>
       <div v-else class="item-form-block border-b border-gray-100">
-        <div class="form-row">
-          <div class="lbl kind-inline">
-            {{ t('saleOrderCreate.itemType') }}
-            <div class="kind-toggle" role="group">
+        <div class="kind-line">
+          <span class="kind-label">{{ t('saleOrderCreate.itemType') }}</span>
+          <div class="kind-toggle" role="group">
               <button
                 type="button"
                 class="kind-btn"
@@ -169,6 +171,26 @@
               <button
                 type="button"
                 class="kind-btn"
+                :class="{ active: itemKind === 'CUT' }"
+                :aria-pressed="itemKind === 'CUT'"
+                @click="itemKind = 'CUT'"
+              >
+                <Scissors class="h-4 w-4" />
+                {{ t('saleOrderCreate.kindCut') }}
+              </button>
+              <button
+                type="button"
+                class="kind-btn"
+                :class="{ active: itemKind === 'PACKAGE' }"
+                :aria-pressed="itemKind === 'PACKAGE'"
+                @click="itemKind = 'PACKAGE'"
+              >
+                <Boxes class="h-4 w-4" />
+                {{ t('steklopaket.kind') }}
+              </button>
+              <button
+                type="button"
+                class="kind-btn"
                 :class="{ active: itemKind === 'SERVICE' }"
                 :aria-pressed="itemKind === 'SERVICE'"
                 @click="itemKind = 'SERVICE'"
@@ -176,146 +198,193 @@
                 <Wrench class="h-4 w-4" />
                 {{ t('saleOrderCreate.kindService') }}
               </button>
-            </div>
           </div>
-          <template v-if="!showCutComposer">
-          <label class="lbl product-pick">
-            {{ itemKind === 'SERVICE' ? t('saleOrderCreate.service') : t('common.product') }}
-            <SearchableSelect
-              :key="itemKind"
-              v-model="itemForm.goodsId"
-              :options="goodsOptions"
-              :placeholder="itemKind === 'SERVICE' ? t('saleOrderCreate.selectService') : t('saleOrderCreate.selectProduct')"
-              :search-placeholder="itemKind === 'SERVICE' ? t('saleOrderCreate.serviceSearch') : t('saleOrderCreate.productSearch')"
-            />
-          </label>
-
-          <template v-if="isWindowGoods">
-            <label class="lbl field-sm">
-              {{ t('saleOrderCreate.width') }}
-              <input v-model.number="itemForm.width" type="number" min="0.1" step="0.1" class="field" :disabled="measuresLocked" />
+        </div>
+        <div class="form-row" @keydown.enter="onItemFormEnter">
+          <template v-if="itemKind === 'CUT'">
+            <label class="lbl cut-category">
+              {{ t('goods.category') }}
+              <SearchableSelect
+                key="cut-category"
+                v-model="itemCategoryId"
+                floating
+                :options="productCategoryOptions"
+                :placeholder="t('saleOrderCreate.selectCategory')"
+                :search-placeholder="t('saleOrderCreate.categorySearch')"
+              />
             </label>
-            <label class="lbl field-sm">
-              {{ t('saleOrderCreate.height') }}
-              <input v-model.number="itemForm.height" type="number" min="0.1" step="0.1" class="field" :disabled="measuresLocked" />
-            </label>
-            <label class="lbl field-xs">
-              {{ t('common.count') }}
-              <input v-model.number="itemForm.count" type="number" min="1" step="1" class="field" />
-            </label>
-            <label class="lbl field-sm">
-              {{ t('saleOrderCreate.kvm') }}
-              <input :value="formatNum(computedKvm)" class="field" readonly />
-            </label>
-            <label class="lbl field-sm">
-              {{ t('saleOrderCreate.weight') }}
-              <input :value="computedWeight != null ? formatNum(computedWeight) : '—'" class="field" readonly />
-            </label>
-            <label class="lbl field-md">
-              {{ t('saleOrderCreate.sellingPrice') }} ({{ curLabel }})
-              <input v-model.number="itemForm.priceSelling" type="number" min="0.01" step="0.01" class="field" />
-            </label>
-            <label class="lbl field-md">
-              {{ t('saleOrderCreate.totalSum') }}
-              <input :value="amt(computedSum)" class="field" readonly />
-            </label>
-          </template>
-
-          <template v-else>
-            <template v-if="itemKind !== 'SERVICE'">
+            <template v-if="itemCategoryId">
+              <label class="lbl field-sm">
+                {{ t('saleOrderCreate.width') }}
+                <input v-model.number="itemForm.width" type="number" min="1" step="1" class="field" :disabled="measuresLocked" />
+              </label>
+              <label class="lbl field-sm">
+                {{ t('saleOrderCreate.height') }}
+                <input v-model.number="itemForm.height" type="number" min="1" step="1" class="field" :disabled="measuresLocked" />
+              </label>
               <label class="lbl field-xs">
                 {{ t('common.count') }}
                 <input v-model.number="itemForm.count" type="number" min="1" step="1" class="field" />
               </label>
               <label class="lbl field-md">
-                {{ t('saleOrderCreate.selling') }} ({{ curLabel }})
-                <input v-model.number="itemForm.priceSelling" type="number" min="0.01" step="0.01" class="field" />
+                {{ (isGlassPackage(glassLayers) ? t('saleOrderCreate.pricePerKvm') : t('saleOrderCreate.sellingPrice')) }} ({{ curLabel }})
+                <input
+                  class="field"
+                  inputmode="decimal"
+                  :value="priceSellingText"
+                  @input="onPriceSellingInput"
+                />
+              </label>
+              <label class="lbl field-md">
+                {{ t('saleOrderCreate.totalSum') }} ({{ curLabel }})
+                <input :value="amt(computedSum)" class="field" readonly />
+              </label>
+              <label v-if="isGlassPackage(glassLayers)" class="lbl field-xs">
+                {{ t('saleOrderCreate.spacer') }}
+                <input v-model.number="spacerWidthMm" type="number" min="1" max="80" step="1" class="field" />
+              </label>
+              <label v-if="isGlassPackage(glassLayers)" class="lbl field-xs">
+                {{ t('saleOrderCreate.sealantDepth') }}
+                <input v-model.number="sealantDepthMm" type="number" min="1" max="30" step="1" class="field" />
+              </label>
+              <label v-if="isGlassPackage(glassLayers)" class="lbl field-sm">
+                {{ t('saleOrderCreate.meters') }}
+                <input :value="formatFixed(computedMeters, 2)" class="field" readonly />
+              </label>
+              <label class="lbl field-sm">
+                {{ t('saleOrderCreate.kvm') }}
+                <input :value="isGlassPackage(glassLayers) ? formatFixed(computedKvm, 3) : formatNum(computedKvm)" class="field" readonly />
+              </label>
+              <label class="lbl field-sm">
+                {{ t('saleOrderCreate.weight') }}
+                <input :value="computedWeight != null ? formatFixed(computedWeight, 2) : '—'" class="field" readonly />
               </label>
             </template>
+            <div class="form-add">
+              <button type="button" class="btn" :disabled="saving || !canAddItem" @click="onAddItem">
+                {{ t('saleOrderCreate.addItem') }}
+              </button>
+            </div>
+          </template>
+          <template v-else-if="itemKind === 'PACKAGE'">
+            <label class="lbl cut-category">
+              {{ t('steklopaket.formula') }}
+              <select v-model.number="packageFormulaId" class="field">
+                <option :value="0">{{ t('common.select') }}</option>
+                <option v-for="f in sellableFormulas" :key="f.id" :value="f.id">{{ f.name }}</option>
+              </select>
+            </label>
+            <div class="lbl" style="flex: 1 1 18rem">
+              {{ t('steklopaket.sizes') }}
+              <div v-for="(size, index) in packageSizes" :key="index" class="package-size">
+                <div class="package-category">
+                  <SearchableSelect
+                    v-model="size.categoryId"
+                    floating
+                    :options="productCategoryOptions"
+                    :placeholder="t('saleOrderCreate.selectCategory')"
+                    :search-placeholder="t('saleOrderCreate.categorySearch')"
+                  />
+                </div>
+                <input v-model.number="size.width" type="number" min="1" class="field" placeholder="Eni" />
+                <input v-model.number="size.height" type="number" min="1" class="field" placeholder="Bo‘yi" />
+                <input v-model.number="size.count" type="number" min="1" class="field" placeholder="Soni" />
+                <button type="button" class="ghost" @click="packageSizes.splice(index, 1)">×</button>
+              </div>
+              <div class="package-size-actions">
+                <button type="button" class="ghost" @click="packageSizes.push(blankPackageSize(packageSizes[packageSizes.length - 1]?.categoryId))">{{ t('steklopaket.addSize') }}</button>
+                <button type="button" class="btn" :disabled="saving || !headerReady || packageFormulaId <= 0" @click="addPackageItems">{{ t('saleOrderCreate.addItem') }}</button>
+              </div>
+              <textarea v-model="packagePaste" class="field package-paste" :placeholder="t('steklopaket.pasteHint')" @paste="onPackagePaste" />
+            </div>
+          </template>
+          <template v-else-if="itemKind === 'PRODUCT'">
+            <label class="lbl product-pick">
+              {{ t('common.product') }}
+              <SearchableSelect
+                key="plain-product"
+                v-model="itemForm.goodsId"
+                floating
+                :options="plainProductOptions"
+                :placeholder="t('saleOrderCreate.selectProduct')"
+                :search-placeholder="t('saleOrderCreate.productSearch')"
+              />
+            </label>
+            <template v-if="isWindow(selectedGoods)">
+              <label class="lbl field-sm">
+                {{ t('saleOrderCreate.width') }}
+                <input :value="itemForm.width || ''" class="field" readonly />
+              </label>
+              <label class="lbl field-sm">
+                {{ t('saleOrderCreate.height') }}
+                <input :value="itemForm.height || ''" class="field" readonly />
+              </label>
+            </template>
+            <label class="lbl field-xs">
+              {{ t('common.count') }}
+              <input v-model.number="itemForm.count" type="number" min="1" step="1" class="field" />
+            </label>
+            <label class="lbl field-md">
+              {{ t('saleOrderCreate.selling') }} ({{ curLabel }})
+              <input
+                class="field"
+                inputmode="decimal"
+                :value="priceSellingText"
+                @input="onPriceSellingInput"
+              />
+            </label>
             <label class="lbl field-md">
               {{ t('saleOrderCreate.totalSum') }} ({{ curLabel }})
               <input :value="amt(computedSum)" class="field" readonly />
             </label>
-          </template>
-
-          <div class="form-add">
-            <button type="button" class="btn" :disabled="saving || !canAddItem" @click="onAddItem">
-              {{ t('saleOrderCreate.addItem') }}
-            </button>
-          </div>
-          </template>
-        </div>
-        <div v-if="showCutComposer" class="cut-compose">
-          <p class="cut-note">
-            {{ t('saleOrderCreate.cutModeHint') }}
-            <button type="button" class="ghost cut-plain" @click="plainProduct = true">
-              {{ t('saleOrderCreate.cutPlain') }}
-            </button>
-          </p>
-          <p class="cut-step">1. {{ t('saleOrderCreate.cutPickProducts') }}</p>
-          <div class="cut-picks">
-            <label v-for="c in cutCategories" :key="c.id" class="cut-pick">
-              <input type="checkbox" :checked="cutSelected.includes(c.id)" @change="toggleCutCategory(c.id)" />
-              <span>{{ c.label }}</span>
-              <em>{{ categoryStockText(c.id) }}</em>
-            </label>
-            <p v-if="cutCategories.length === 0" class="cut-empty">{{ t('saleOrderCreate.cutNoSheets') }}</p>
-          </div>
-          <p class="cut-step">2. {{ t('saleOrderCreate.cutSizes') }}</p>
-          <template v-for="category in selectedCutCategories" :key="category.id">
-            <p v-if="selectedCutCategories.length > 1" class="cut-part-title">{{ category.label }}</p>
-            <div v-for="part in partsOf(category.id)" :key="part.id" class="cut-part">
-            <label class="lbl field-sm">
-              {{ t('saleOrderCreate.width') }}
-              <input v-model.number="part.width" type="number" min="0.1" step="0.1" class="field" />
-            </label>
-            <label class="lbl field-sm">
-              {{ t('saleOrderCreate.height') }}
-              <input v-model.number="part.height" type="number" min="0.1" step="0.1" class="field" />
-            </label>
-            <label class="lbl field-xs">
-              {{ t('common.count') }}
-              <input v-model.number="part.count" type="number" min="1" step="1" class="field" />
-            </label>
-            <label class="lbl field-sm">
-              {{ t('saleOrderCreate.kvm') }}
-              <input :value="formatNum(partKvm(part))" class="field" readonly />
-            </label>
-            <label class="lbl field-md">
-              {{ t('saleOrderCreate.sellingPrice') }} ({{ curLabel }})
-              <input v-model.number="part.priceSelling" type="number" min="0.01" step="0.01" class="field" />
-            </label>
-            <button v-if="partsOf(category.id).length > 1" type="button" class="ghost" @click="removeCutPart(part.id)">×</button>
+            <div class="form-add">
+              <button type="button" class="btn" :disabled="saving || !canAddItem" @click="onAddItem">
+                {{ t('saleOrderCreate.addItem') }}
+              </button>
             </div>
           </template>
-          <div class="cut-actions">
-            <button type="button" class="ghost" @click="addCutPart">{{ t('saleOrderCreate.cutAddPart') }}</button>
-            <button type="button" class="btn" :disabled="saving || !canAddCut" @click="onAddCutParts">
-              {{ t('saleOrderCreate.addItem') }}
-            </button>
-          </div>
+          <template v-else>
+            <label class="lbl product-pick">
+              {{ t('saleOrderCreate.service') }}
+              <SearchableSelect
+                key="service"
+                v-model="itemForm.goodsId"
+                :options="goodsOptions"
+                :placeholder="t('saleOrderCreate.selectService')"
+                :search-placeholder="t('saleOrderCreate.serviceSearch')"
+              />
+            </label>
+            <label class="lbl field-md">
+              {{ t('saleOrderCreate.totalSum') }} ({{ curLabel }})
+              <input :value="amt(computedSum)" class="field" readonly />
+            </label>
+            <div class="form-add">
+              <button type="button" class="btn" :disabled="saving || !canAddItem" @click="onAddItem">
+                {{ t('saleOrderCreate.addItem') }}
+              </button>
+            </div>
+          </template>
         </div>
-        <p v-else-if="cuttingMode && itemKind === 'PRODUCT'" class="cut-note">
-          <button type="button" class="ghost cut-plain" @click="plainProduct = false">
-            {{ t('saleOrderCreate.cutBack') }}
-          </button>
+        <p v-if="itemKind === 'CUT'" class="cut-block-hint">{{ t('saleOrderCreate.cutBlockHint') }}</p>
+        <p v-if="itemKind === 'CUT' && packageFormula" class="cut-block-hint">
+          {{ t('saleOrderCreate.packageSpec', {
+            formula: packageFormula,
+            thickness: formatNum(packageThickness),
+            frame: formatFixed(packageFrameMeters, 2),
+          }) }}
         </p>
-        <!-- Kesish optimizatsiyasi yangi sotuvda emas — buyurtma saqlangach /sales/:id/optimize.
-        <CuttingPreview
-          v-if="showCuttingPreview"
-          :goods-id="itemForm.goodsId"
-          :piece-width="Number(itemForm.width)"
-          :piece-height="Number(itemForm.height)"
-          :quantity="Number(itemForm.count)"
-          v-model:kerf="itemForm.cutKerfMm"
-          v-model:allow-rotate="itemForm.cutAllowRotate"
-        />
-        -->
+        <p v-if="itemKind === 'CUT' && glassLayers === 2 && !isForeign && computedMeters > 0" class="cut-block-hint">
+          {{ t('saleOrderCreate.workerPay', {
+            meters: formatFixed(computedMeters, 2),
+            rate: formatNum(GLASS_WORKER_METER_RATE),
+            sum: amt(computedMeters * GLASS_WORKER_METER_RATE),
+          }) }}
+        </p>
         <p v-if="!headerReady" class="mt-2 text-xs text-amber-600">
           {{ t('saleOrderCreate.headerRequired') }}
         </p>
         <p
-          v-else-if="selectedGoods && !isServiceGoods && !showCutComposer"
+          v-else-if="itemKind !== 'CUT' && selectedGoods && !isServiceGoods"
           class="stock-chip"
           :class="{ empty: remainingStock(selectedGoods.id) <= 1e-9 }"
         >
@@ -332,43 +401,52 @@
       </div>
 
       <div class="overflow-x-auto">
-        <table class="min-w-full">
-          <thead>
-            <tr class="border-b border-gray-100">
-              <th class="th w-10" />
-              <th class="th">#</th>
-              <th class="th">{{ t('common.product') }}</th>
-              <th class="th">{{ t('saleOrderCreate.itemType') }}</th>
-              <th class="th">{{ t('saleOrderCreate.width') }}</th>
-              <th class="th">{{ t('saleOrderCreate.height') }}</th>
-              <th class="th">{{ t('common.count') }}</th>
-              <th class="th">{{ t('saleOrderCreate.kvm') }}</th>
-              <th class="th">{{ t('saleOrderCreate.selling') }}</th>
-              <th class="th">{{ t('common.sum') }}</th>
-              <th class="th">{{ t('saleOrderCreate.weight') }}</th>
-              <th class="th text-right">{{ t('common.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="displayItems.length === 0">
-              <td colspan="12" class="empty">{{ t('saleOrderCreate.noItems') }}</td>
-            </tr>
-            <tr v-for="(row, idx) in displayItems" :key="row.key" class="border-b border-gray-100" :class="{ 'row-picked': selectedItemKeys.includes(row.key) }">
-              <td class="td">
+        <div class="items-board">
+          <div v-if="displayItems.length" class="items-head">
+            <span />
+            <span>{{ t('common.product') }}</span>
+            <span>{{ t('saleOrderCreate.colSize') }}</span>
+            <span>{{ t('common.count') }}</span>
+            <span>{{ t('saleOrderCreate.colAreaMeter') }}</span>
+            <span>{{ t('common.sum') }}</span>
+            <span>{{ t('saleOrderCreate.weight') }}</span>
+            <span />
+          </div>
+          <p v-if="displayItems.length === 0" class="empty">{{ t('saleOrderCreate.noItems') }}</p>
+          <article
+            v-for="(row, idx) in displayItems"
+            :key="row.key"
+            class="item-card"
+            :class="{ 'row-picked': selectedItemKeys.includes(row.key) }"
+          >
+            <div class="item-main">
+              <span class="c-idx">
                 <input
                   type="checkbox"
                   class="row-check"
                   :checked="selectedItemKeys.includes(row.key)"
                   :disabled="orderFinal"
-                  :aria-label="row.goodsName"
+                  :aria-label="row.goodsName || rowTitle(row)"
                   @change="toggleItemSelect(row.key)"
                 />
-              </td>
-              <td class="td">{{ idx + 1 }}</td>
-              <td class="td">
-                <div class="product-cell" :class="{ short: stockIsShort(row) }">
+                {{ idx + 1 }}
+              </span>
+              <div class="c-product">
+                <button
+                  v-if="row.formulaId"
+                  type="button"
+                  class="expand-btn"
+                  :aria-expanded="expandedKeys.includes(row.key)"
+                  :aria-label="rowTitle(row)"
+                  @click="toggleExpand(row.key)"
+                >
+                  <ChevronRight class="h-4 w-4" :class="{ open: expandedKeys.includes(row.key) }" />
+                </button>
+                <span class="kind-badge" :class="rowKind(row).cls">{{ rowKind(row).label }}</span>
+                <div class="product-name" :class="{ short: stockIsShort(row) }">
+                  <span v-if="row.formulaId" class="font-medium text-gray-800 dark:text-white/90">{{ rowTitle(row) }}</span>
                   <SearchableSelect
-                    v-if="usesCategory(row)"
+                    v-else-if="usesCategory(row)"
                     floating
                     :model-value="Number(row.cutCategoryId)"
                     :options="categoryOptionsFor(row)"
@@ -389,86 +467,151 @@
                   />
                   <span v-if="isEdit && !row.itemId" class="new-badge">{{ t('saleOrderCreate.newBadge') }}</span>
                 </div>
-              </td>
-              <td class="td">
-                <span class="kind-badge" :class="row.isService ? 'service' : 'product'">
-                  {{ row.isService ? t('saleOrderCreate.kindService') : t('saleOrderCreate.kindProduct') }}
-                </span>
-              </td>
-              <td class="td">
-                <input
-                  v-if="row.isWindow"
-                  class="cell-input"
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  :value="row.width ?? ''"
-                  :disabled="saving || orderFinal || measuresLocked"
-                  :aria-label="t('saleOrderCreate.width')"
-                  @change="onRowMeasure(row.key, 'width', $event)"
-                />
+              </div>
+              <div class="c-size">
+                <span class="cell-label">{{ t('saleOrderCreate.colSize') }}</span>
+                <div v-if="row.isWindow" class="size-pair">
+                  <input
+                    class="cell-input cell-input-size"
+                    type="number"
+                    min="1"
+                    step="1"
+                    :value="row.width ?? ''"
+                    :disabled="saving || orderFinal || measuresLocked"
+                    :aria-label="t('saleOrderCreate.width')"
+                    @change="onRowMeasure(row.key, 'width', $event)"
+                  />
+                  <span>×</span>
+                  <input
+                    class="cell-input cell-input-size"
+                    type="number"
+                    min="1"
+                    step="1"
+                    :value="row.height ?? ''"
+                    :disabled="saving || orderFinal || measuresLocked"
+                    :aria-label="t('saleOrderCreate.height')"
+                    @change="onRowMeasure(row.key, 'height', $event)"
+                  />
+                </div>
                 <span v-else>—</span>
-              </td>
-              <td class="td">
-                <input
-                  v-if="row.isWindow"
-                  class="cell-input"
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  :value="row.height ?? ''"
-                  :disabled="saving || orderFinal || measuresLocked"
-                  :aria-label="t('saleOrderCreate.height')"
-                  @change="onRowMeasure(row.key, 'height', $event)"
-                />
-                <span v-else>—</span>
-              </td>
-              <td class="td">
-                <input
-                  v-if="!row.isService"
-                  class="cell-input"
-                  type="number"
-                  min="1"
-                  step="1"
-                  :value="rowCountInput(row)"
-                  :disabled="saving || orderFinal"
-                  :aria-label="t('common.count')"
-                  @change="onRowCount(row.key, $event)"
-                />
+              </div>
+              <div class="c-qty">
+                <span class="cell-label">{{ t('common.count') }}</span>
+                <div v-if="row.formulaId" class="qty-pair">
+                  <input
+                    class="cell-input cell-input-size"
+                    type="number"
+                    min="1"
+                    step="1"
+                    :value="packagePieceCount(row)"
+                    :disabled="saving || orderFinal"
+                    :aria-label="t('steklopaket.packageCount')"
+                    @change="onRowCount(row.key, $event)"
+                  />
+                  <span>{{ t('saleOrderCreate.packageShort') }}</span>
+                </div>
+                <div v-else-if="!row.isService" class="qty-pair">
+                  <input
+                    class="cell-input cell-input-size"
+                    type="number"
+                    min="1"
+                    step="1"
+                    :value="rowCountInput(row)"
+                    :disabled="saving || orderFinal"
+                    :aria-label="t('common.count')"
+                    @change="onRowCount(row.key, $event)"
+                  />
+                  <span>{{ t('saleOrderCreate.pieceUnit') }}</span>
+                </div>
                 <span v-else>{{ formatNum(row.count) }}</span>
-              </td>
-              <td class="td">{{ row.isWindow ? formatNum(row.count) : '—' }}</td>
-              <td class="td">{{ amt(row.priceSelling) }}</td>
-              <td class="td">{{ amt(row.sum) }}</td>
-              <td class="td">{{ formatRowWeight(row) }}</td>
-              <td class="td text-right">
+              </div>
+              <div class="c-area">
+                <span class="cell-label">{{ t('saleOrderCreate.colAreaMeter') }}</span>
+                <span v-if="row.formulaId">{{ formatFixed(rowArea(row), 2) }} {{ t('saleOrderCreate.kvUnit') }} · {{ formatFixed(Number(row.packageMeters || 0), 2) }} {{ t('saleOrderCreate.meterUnit') }}</span>
+                <span v-else-if="row.isWindow">{{ formatFixed(Number(row.count) || 0, 2) }} {{ t('saleOrderCreate.kvUnit') }}</span>
+                <span v-else>—</span>
+              </div>
+              <div class="c-sum">
+                <span class="cell-label">{{ t('common.sum') }}</span>
+                <span class="font-medium text-gray-800 dark:text-white/90">{{ amt(row.sum) }}</span>
+              </div>
+              <div class="c-weight">
+                <span class="cell-label">{{ t('saleOrderCreate.weight') }}</span>
+                <span>{{ formatRowWeight(row) }}</span>
+              </div>
+              <div class="c-menu">
                 <button
                   type="button"
                   class="icon-btn"
-                  :disabled="saving || orderFinal"
-                  :aria-label="t('common.delete')"
-                  :title="t('common.delete')"
-                  @click="onRemoveItem(row.key)"
+                  :aria-label="t('common.actions')"
+                  :aria-expanded="openMenuKey === row.key"
+                  @click.stop="toggleRowMenu($event, row.key)"
                 >
-                  <Trash2 class="h-4 w-4" />
+                  <MoreHorizontal class="h-4 w-4" />
                 </button>
-              </td>
-            </tr>
-          </tbody>
-          <tfoot v-if="displayItems.length">
-            <tr class="border-t border-gray-200 bg-gray-50">
-              <td class="td font-semibold" colspan="6">{{ t('saleOrderCreate.itemsTotal') }}</td>
-              <td class="td font-semibold">{{ formatInt(itemsTotalPieces) }}</td>
-              <td class="td font-semibold">{{ formatNum(itemsTotalKvm) }}</td>
-              <td class="td" />
-              <td class="td font-semibold">{{ amt(itemsTotalSum) }}</td>
-              <td class="td font-semibold">
-                {{ itemsTotalWeight > 0 ? `${formatNum(itemsTotalWeight)} ${t('saleOrderCreate.kg')}` : '—' }}
-              </td>
-              <td class="td" />
-            </tr>
-          </tfoot>
-        </table>
+                <div
+                  v-if="openMenuKey === row.key && menuAnchor"
+                  class="row-menu-pop"
+                  :style="{ top: `${menuAnchor.top}px`, left: `${menuAnchor.left}px` }"
+                >
+                  <button type="button" :disabled="orderFinal" @click="toggleItemSelect(row.key); openMenuKey = null">
+                    {{ selectedItemKeys.includes(row.key) ? t('saleOrderCreate.selectedRow') : t('saleOrderCreate.selectRow') }}
+                  </button>
+                  <button type="button" class="danger" :disabled="saving || orderFinal" @click="onRemoveItem(row.key); openMenuKey = null">
+                    {{ t('common.delete') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div v-if="row.formulaId && expandedKeys.includes(row.key)" class="item-detail">
+              <div v-for="(line, lineIdx) in formulaBreakdown(row)" :key="lineIdx" class="layer-row">
+                <span class="layer-name">{{ line.name }}</span>
+                <template v-if="line.kind === 'GLASS'">
+                  <span>{{ formatInt(line.pieces) }} {{ t('saleOrderCreate.pieceUnit') }}</span>
+                  <span>{{ formatFixed(line.area, 3) }} {{ t('saleOrderCreate.kvUnit') }}</span>
+                  <input
+                    class="cell-input cell-input-sum"
+                    inputmode="decimal"
+                    :value="amountToText(line.price)"
+                    :disabled="saving || orderFinal"
+                    :aria-label="t('saleOrderCreate.sellingPrice')"
+                    @change="onRowGlassPrice(row.key, line.glassIndex, $event)"
+                  />
+                  <span>{{ amt(line.sum) }}</span>
+                </template>
+                <template v-else>
+                  <span>{{ formatFixed(line.meters, 2) }} {{ t('saleOrderCreate.meterUnit') }} ×</span>
+                  <label class="meter-rate">
+                    <span>{{ t('steklopaket.meterRate') }}</span>
+                    <input
+                      class="cell-input cell-input-sum"
+                      inputmode="decimal"
+                      :value="amountToText(line.price)"
+                      :disabled="saving || orderFinal || !auth.canOverridePackagePrice"
+                      :aria-label="t('steklopaket.meterRate')"
+                      @change="onRowPrice(row.key, $event)"
+                    />
+                  </label>
+                  <span>= {{ amt(line.sum) }}</span>
+                </template>
+              </div>
+            </div>
+          </article>
+          <div v-if="displayItems.length" class="items-foot">
+            <span class="c-idx" />
+            <span class="c-product">{{ t('saleOrderCreate.itemsTotal') }}</span>
+            <span class="c-size" />
+            <span class="c-qty">
+              <template v-if="itemsTotalPackageCount > 0">{{ formatInt(itemsTotalPackageCount) }} {{ t('saleOrderCreate.packageShort') }} · </template>
+              {{ formatInt(itemsTotalPieces) }} {{ t('saleOrderCreate.pieceUnit') }}
+            </span>
+            <span class="c-area">{{ formatFixed(itemsTotalPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}</span>
+            <span class="c-sum">{{ amt(itemsTotalSum) }}</span>
+            <span class="c-weight">{{ itemsTotalWeight > 0 ? `${formatNum(itemsTotalWeight)} ${t('saleOrderCreate.kg')}` : '—' }}</span>
+            <span class="c-menu" />
+          </div>
+          <button v-if="openMenuKey != null" type="button" class="menu-backdrop" :aria-label="t('common.close')" @click="openMenuKey = null" />
+        </div>
       </div>
 
       <div v-if="!orderFinal && displayItems.length" class="copy-bar">
@@ -480,6 +623,14 @@
           @click="copySelectedItems"
         >
           {{ t('saleOrderCreate.copyItem') }}
+        </button>
+        <button
+          type="button"
+          class="ghost"
+          :disabled="saving || selectedItemKeys.length < 2"
+          @click="makePackageFromSelected"
+        >
+          {{ t('steklopaket.makePackage') }}
         </button>
         <p v-if="itemError" class="copy-note">{{ itemError }}</p>
       </div>
@@ -686,6 +837,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -698,9 +850,11 @@ import {
   CheckCheck,
   Magnet,
   Package,
+  Scissors,
   ShoppingBag,
   UserRound,
-  Trash2,
+  ChevronRight,
+  MoreHorizontal,
   Warehouse as WarehouseIcon,
   Wrench,
 } from 'lucide-vue-next'
@@ -715,18 +869,38 @@ import {
   type SaleType,
 } from '@/api/sales'
 import { fetchSaleOrderItems, type SaleOrderItem } from '@/api/saleOrderItems'
+import {
+  ensureStekloFormula,
+  fetchStekloCatalog,
+  quoteSteklopaket,
+  type StekloFormula,
+  type StekloGoods,
+  type StekloQuote,
+} from '@/api/steklopaket'
 // import CuttingPreview from '@/components/crm/CuttingPreview.vue'
 import { fetchWarehouses, type Warehouse } from '@/api/warehouses'
 import { createClient, fetchClients, type Client } from '@/api/clients'
 import { balanceIn, fetchClientBalance, type ClientBalance } from '@/api/clientBalances'
 import { useCbuRate } from '@/composables/useCbuRate'
 import { fetchUserOptions, type UserItem } from '@/api/users'
-import { fetchGoods, type Goods } from '@/api/goods'
+import { fetchGoods, fetchGoodsCategories, type Goods, type GoodsCategory } from '@/api/goods'
 import { fetchStocksByWarehouse, type Stock } from '@/api/stocks'
 import { useAuthStore } from '@/stores/auth'
 import { formatApiError } from '@/api/http'
 import { amountToText, formatAmountInput, money } from '@/utils/format'
 import { BASE_CURRENCY, CURRENCIES, currencySymbol, formatRate, moneyIn, type CurrencyCode } from '@/utils/currency'
+import {
+  DEFAULT_SEALANT_MM,
+  DEFAULT_SPACER_MM,
+  GLASS_WORKER_METER_RATE,
+  frameLengthMeters,
+  glassFormula,
+  glassLineAmount,
+  glassPackageMeters,
+  glassPackageWeight,
+  isGlassPackage,
+  packageThicknessMm,
+} from '@/utils/glassPackage'
 import { formatUzPhone, isCompleteUzPhone } from '@/utils/phone'
 
 const { t } = useI18n()
@@ -737,6 +911,7 @@ const warehouses = ref<Warehouse[]>([])
 const clients = ref<Client[]>([])
 const users = ref<UserItem[]>([])
 const goods = ref<Goods[]>([])
+const goodsCategories = ref<GoodsCategory[]>([])
 const stocks = ref<Stock[]>([])
 
 const editId = route.name === 'SaleOrderEdit' ? Number(route.params.id) || 0 : 0
@@ -766,12 +941,41 @@ interface DraftItem {
   cutAllowRotate: boolean | null
   cutCandidateGoodsIds?: string | null
   cutCategoryId?: number | null
+  glassLayers?: number | null
+  spacerWidthMm?: number | null
+  sealantDepthMm?: number | null
+  formulaId?: number | null
+  formulaName?: string | null
+  packageMeters?: number | null
+  meterPrice?: number | null
+  glassAmount?: number | null
+  /** Qo'lda yoki qatorlardan yig'ilgan oyna kv.m narxi. Qayta hisobda saqlanadi. */
+  glassKvmOverride?: number | null
+  /** Har bir oyna qatlamining o‘z sotish narxi. Bitta qatlam o‘zgasa, qolgani turadi. */
+  glassLayerPrices?: number[] | null
+  assemblyAmount?: number | null
+  weightKg?: number | null
+  priceNote?: string | null
 }
 
 const draftItems = ref<DraftItem[]>([])
 /** Tahrirlashda olib tashlangan saqlangan pozitsiyalar: saqlanganda o'chiriladi, qoldig'i omborga qaytadi. */
 const removedItems = ref<DraftItem[]>([])
 const selectedItemKeys = ref<number[]>([])
+const expandedKeys = ref<number[]>([])
+const openMenuKey = ref<number | null>(null)
+const menuAnchor = ref<{ top: number; left: number } | null>(null)
+
+function toggleRowMenu(event: MouseEvent, key: number) {
+  if (openMenuKey.value === key) {
+    openMenuKey.value = null
+    menuAnchor.value = null
+    return
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  menuAnchor.value = { top: rect.bottom + 4, left: rect.right }
+  openMenuKey.value = key
+}
 let draftSeq = 0
 const saving = ref(false)
 const saved = ref(false)
@@ -870,6 +1074,7 @@ function goodsPriceIn(g: Goods) {
 
 const totalSumText = ref('')
 const deliveryFeeText = ref('')
+const priceSellingText = ref('')
 const deliveryFeeValue = computed(() => (form.deliveryType === 'DELIVERY' ? form.deliveryFee : 0))
 const grandTotal = computed(() => form.totalSum + deliveryFeeValue.value)
 
@@ -915,6 +1120,23 @@ const itemForm = reactive({
   cutAllowRotate: true,
 })
 
+function onPriceSellingInput(e: Event) {
+  const el = e.target as HTMLInputElement
+  const { text, value } = formatAmountInput(el.value)
+  priceSellingText.value = text
+  el.value = text
+  itemForm.priceSelling = value
+}
+
+watch(
+  () => itemForm.priceSelling,
+  (v) => {
+    if (formatAmountInput(priceSellingText.value).value !== v) {
+      priceSellingText.value = v > 0 ? amountToText(v) : ''
+    }
+  },
+)
+
 function todayLocal() {
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -931,6 +1153,13 @@ function dateToApi(date: string) {
 function formatNum(v?: number | null) {
   if (v == null || Number.isNaN(Number(v))) return '—'
   return new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 4 }).format(Number(v))
+}
+
+function formatFixed(v: number, digits: number) {
+  return new Intl.NumberFormat('uz-UZ', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(Number(v) || 0)
 }
 
 function qtyWithUnit(v: number, windowMode: boolean) {
@@ -950,6 +1179,16 @@ function isFinishedProduct(g?: Goods | null) {
 }
 
 const selectedGoods = computed(() => goods.value.find((g) => g.id === itemForm.goodsId) || null)
+const categoryHasWindow = computed(() => {
+  if (!itemCategoryId.value) return false
+  return goods.value.some(
+    (g) =>
+      g.categoryId === itemCategoryId.value &&
+      isWindow(g) &&
+      (!g.status || g.status === 'ACTIVE'),
+  )
+})
+/** Butun list ham, kesish (kategoriya langar varag‘i) ham WINDOW hisobida. */
 const isWindowGoods = computed(() => isWindow(selectedGoods.value))
 const measuresLocked = computed(() => form.saleType === 'WHOLESALE')
 const isServiceGoods = computed(() => isService(selectedGoods.value))
@@ -968,8 +1207,40 @@ const computedKvm = computed(() => {
   return (Number(itemForm.width || 0) * Number(itemForm.height || 0) * Number(itemForm.count || 0)) / 10000
 })
 
+const glassLayers = ref(0)
+const spacerWidthMm = ref(DEFAULT_SPACER_MM)
+const sealantDepthMm = ref(DEFAULT_SEALANT_MM)
+
+const packageFormula = computed(() =>
+  glassFormula(Number(selectedGoods.value?.thickness || 0), glassLayers.value, Number(spacerWidthMm.value || 0)),
+)
+const packageThickness = computed(() =>
+  packageThicknessMm(Number(selectedGoods.value?.thickness || 0), glassLayers.value, Number(spacerWidthMm.value || 0)),
+)
+const packageFrameMeters = computed(() =>
+  frameLengthMeters(
+    Number(itemForm.width || 0),
+    Number(itemForm.height || 0),
+    Number(itemForm.count || 0),
+    glassLayers.value,
+    Number(sealantDepthMm.value || 0),
+  ),
+)
+
+const computedMeters = computed(() =>
+  glassPackageMeters(Number(itemForm.width || 0), Number(itemForm.height || 0), Number(itemForm.count || 0), glassLayers.value),
+)
+
 const computedWeight = computed(() => {
   if (!isWindowGoods.value || !(computedKvm.value > 0)) return null
+  if (isGlassPackage(glassLayers.value)) {
+    return glassPackageWeight(
+      computedKvm.value,
+      glassLayers.value,
+      selectedGoods.value?.thickness,
+      selectedGoods.value?.weightPerSqm,
+    )
+  }
   const per = Number(selectedGoods.value?.weightPerSqm || 0)
   if (!(per > 0)) return null
   return Math.round(computedKvm.value * per * 100) / 100
@@ -1035,7 +1306,7 @@ const availableByGoodsId = computed(() => {
 
 function remainingStock(goodsId: number) {
   const reserved = draftItems.value
-    .filter((d) => d.goodsId === goodsId && !d.itemId)
+    .filter((d) => d.goodsId === goodsId && !d.itemId && !d.formulaId)
     .reduce((acc, d) => acc + d.count, 0)
   return (availableByGoodsId.value.get(goodsId) || 0) - reserved + releasedStock(goodsId)
 }
@@ -1064,8 +1335,26 @@ const sellerOptions = computed(() =>
     : users.value.filter((u) => u.username === auth.username || u.id === editOrder.value?.userId),
 )
 
-const itemKind = ref<'PRODUCT' | 'SERVICE'>('PRODUCT')
-const plainProduct = ref(false)
+const itemKind = ref<'PRODUCT' | 'SERVICE' | 'CUT' | 'PACKAGE'>('PRODUCT')
+const packageFormulaId = ref(0)
+const packageFormulas = ref<StekloFormula[]>([])
+const stekloChitas = ref<StekloGoods[]>([])
+interface PackageSize {
+  categoryId: number
+  width: number
+  height: number
+  count: number
+}
+
+function blankPackageSize(categoryId = 0): PackageSize {
+  return { categoryId, width: 0, height: 0, count: 1 }
+}
+
+const packageSizes = ref<PackageSize[]>([blankPackageSize()])
+const packagePaste = ref('')
+const sellableFormulas = computed(() => packageFormulas.value.filter((f) => f.active && f.sellable))
+const itemCategoryId = ref(0)
+const plainProduct = ref(true)
 const cutSelected = ref<number[]>([])
 
 interface CutPart {
@@ -1120,7 +1409,7 @@ function categoryStockText(categoryId: number) {
 /** Chakana oynani kesish: avval listlar, keyin o‘lcham. Oddiy tovar uchun alohida tugma bor. */
 const cuttingMode = computed(() => form.saleType === 'RETAIL')
 
-const showCutComposer = computed(() => cuttingMode.value && itemKind.value === 'PRODUCT' && !plainProduct.value)
+const showCutComposer = computed(() => false)
 
 function sheetsOf(categoryId: number) {
   return categorySheets(categoryId)
@@ -1230,10 +1519,61 @@ function onAddCutParts() {
   cutParts.value = selectedCutCategories.value.map((c) => blankCutPart(c.id))
 }
 
+const productCategoryOptions = computed(() =>
+  goodsCategories.value
+    .filter((c) => !c.status || c.status === 'ACTIVE')
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'uz'))
+    .map((c) => ({
+      value: c.id,
+      label: c.name,
+      searchText: c.name,
+    })),
+)
+
+const selectedCategoryLabel = computed(
+  () =>
+    productCategoryOptions.value.find((c) => c.value === itemCategoryId.value)?.label
+    || goodsCategories.value.find((c) => c.id === itemCategoryId.value)?.name
+    || '',
+)
+
+const productPickerOptions = computed(() =>
+  goods.value
+    .filter(
+      (g) =>
+        (!g.status || g.status === 'ACTIVE') &&
+        isWindow(g) &&
+        g.categoryId === itemCategoryId.value,
+    )
+    .map((g) => ({
+      value: g.id,
+      label: g.name,
+      searchText: [g.name, g.width, g.height].filter((part) => part != null && part !== '').join(' '),
+    })),
+)
+
+const plainProductOptions = computed(() =>
+  goods.value
+    .filter(
+      (g) =>
+        (!g.status || g.status === 'ACTIVE') &&
+        !isService(g),
+    )
+    .map((g) => ({
+      value: g.id,
+      label: isFinishedProduct(g)
+        ? `${g.name} · ${t('goods.types.FINISHED_PRODUCT')}`
+        : g.name,
+      searchText: g.name,
+    })),
+)
+
 const goodsOptions = computed(() =>
   goods.value
     .filter((g) => (!g.status || g.status === 'ACTIVE') && (hasWarehouseStock(g) || g.id === itemForm.goodsId))
     .filter((g) => (itemKind.value === 'SERVICE') === isService(g))
+    .filter((g) => itemKind.value !== 'PRODUCT' || !itemCategoryId.value || g.categoryId === itemCategoryId.value)
     .map((g) => ({
       value: g.id,
       label: isFinishedProduct(g)
@@ -1244,7 +1584,135 @@ const goodsOptions = computed(() =>
 
 watch(itemKind, () => {
   itemForm.goodsId = 0
+  itemCategoryId.value = 0
+  glassLayers.value = 0
   itemError.value = null
+})
+
+function setPackage(layers: 2 | 3) {
+  const next = glassLayers.value === layers ? 0 : layers
+  glassLayers.value = next
+  if (next) {
+    if (!(Number(spacerWidthMm.value) > 0)) spacerWidthMm.value = DEFAULT_SPACER_MM
+    if (!(Number(sealantDepthMm.value) > 0)) sealantDepthMm.value = DEFAULT_SEALANT_MM
+  }
+  const g = selectedGoods.value
+  if (g && !(itemForm.priceSelling > 0)) itemForm.priceSelling = goodsPriceIn(g)
+  itemError.value = null
+}
+
+function toggleExpand(key: number) {
+  expandedKeys.value = expandedKeys.value.includes(key)
+    ? expandedKeys.value.filter((item) => item !== key)
+    : [...expandedKeys.value, key]
+}
+
+function rowKind(row: DraftItem) {
+  if (row.formulaId) return { cls: 'steklo', label: t('steklopaket.kind') }
+  if (row.isService) return { cls: 'service', label: t('saleOrderCreate.kindService') }
+  if (row.isWindow || row.cutCategoryId) return { cls: 'cut', label: t('saleOrderCreate.kindCut') }
+  return { cls: 'product', label: t('saleOrderCreate.kindProduct') }
+}
+
+function rowTitle(row: DraftItem) {
+  const name = row.formulaName || row.goodsName || ''
+  const kind = t('steklopaket.kind')
+  return name.startsWith(kind) ? name : `${kind} ${name}`.trim()
+}
+
+function glassLayerPricesOf(row: DraftItem): number[] {
+  const formula = packageFormulas.value.find((item) => item.id === row.formulaId)
+  const override = Number(row.glassKvmOverride || 0)
+  const prices: number[] = []
+  for (const layer of formula?.layers || []) {
+    if (layer.type !== 'GLASS') continue
+    const own = Number(row.glassLayerPrices?.[prices.length] || 0)
+    if (own > 0) {
+      prices.push(own)
+      continue
+    }
+    if (override > 0) {
+      prices.push(override)
+      continue
+    }
+    const item = goods.value.find((entry) => entry.id === layer.productId)
+    prices.push(item ? goodsPriceIn(item) : 0)
+  }
+  return prices
+}
+
+function formulaBreakdown(row: DraftItem) {
+  const formula = packageFormulas.value.find((item) => item.id === row.formulaId)
+  if (!formula) return []
+  const area = rowArea(row)
+  const pieces = packagePieceCount(row)
+  const glassPrices = glassLayerPricesOf(row)
+  let glassIndex = 0
+  return formula.layers.map((layer) => {
+    const item = goods.value.find((entry) => entry.id === layer.productId)
+    const name = item?.categoryName || layer.productName || ''
+    if (layer.type === 'CHITA') {
+      return {
+        kind: 'CHITA' as const,
+        name,
+        meters: Number(row.packageMeters || 0),
+        price: Number(row.meterPrice || 0),
+        sum: Number(row.assemblyAmount || 0),
+      }
+    }
+    const price = glassPrices[glassIndex] || 0
+    const line = {
+      kind: 'GLASS' as const,
+      glassIndex,
+      name,
+      pieces,
+      area,
+      price,
+      sum: Math.round(area * price * 100) / 100,
+    }
+    glassIndex += 1
+    return line
+  })
+}
+
+function formulaCategoryLabel(row: DraftItem): string {
+  const formula = packageFormulas.value.find((item) => item.id === row.formulaId)
+  const parts = (formula?.layers || []).map((layer) => {
+    const item = goods.value.find((entry) => entry.id === layer.productId)
+    return item?.categoryName || layer.productName || ''
+  }).filter(Boolean)
+  return parts.join('\n') || row.formulaName || row.goodsName || ''
+}
+
+function rowFormula(row: DraftItem): string {
+  if (!isGlassPackage(row.glassLayers)) return ''
+  const g = goods.value.find((x) => x.id === row.goodsId)
+  const thickness = Number(g?.thickness || 0)
+  const spacer = Number(row.spacerWidthMm || DEFAULT_SPACER_MM)
+  const formula = glassFormula(thickness, Number(row.glassLayers), spacer)
+  const thick = packageThicknessMm(thickness, Number(row.glassLayers), spacer)
+  return formula ? `${formula} · ${formatNum(thick)} mm` : ''
+}
+
+watch(itemCategoryId, (categoryId) => {
+  itemError.value = null
+  if (!categoryId) {
+    const current = goods.value.find((g) => g.id === itemForm.goodsId)
+    if (current && isWindow(current)) itemForm.goodsId = 0
+    return
+  }
+  const current = goods.value.find((g) => g.id === itemForm.goodsId)
+  if (current?.categoryId === categoryId && isWindow(current)) return
+  const list = goods.value.filter(
+    (g) =>
+      g.categoryId === categoryId &&
+      (!g.status || g.status === 'ACTIVE') &&
+      !isService(g),
+  )
+  const windows = list.filter((g) => isWindow(g))
+  const pool = windows.length ? windows : list
+  const primary = pool.slice().sort((a, b) => remainingStock(b.id) - remainingStock(a.id))[0]
+  itemForm.goodsId = primary?.id || 0
 })
 
 const headerReady = computed(
@@ -1260,30 +1728,83 @@ const headerReady = computed(
 const canAddItem = computed(() => {
   if (!headerReady.value || itemForm.goodsId <= 0 || Number(itemForm.count) <= 0) return false
   if (isWindowGoods.value) {
-    return (
-      Number(itemForm.width) > 0 &&
-      Number(itemForm.height) > 0 &&
-      Number(itemForm.priceSelling) > 0
-    )
+    return Number(itemForm.width) > 0 && Number(itemForm.height) > 0 && Number(itemForm.priceSelling) > 0
   }
   return Number(itemForm.priceSelling) > 0
 })
 
+function rowMeters(row: { width: number | null; height: number | null; pieces: number | null; glassLayers?: number | null }) {
+  return glassPackageMeters(Number(row.width || 0), Number(row.height || 0), Number(row.pieces || 0), Number(row.glassLayers || 0))
+}
+
+function rowAmount(row: DraftItem) {
+  if (row.formulaId) return Number(row.glassAmount || 0) + Number(row.assemblyAmount || 0)
+  return glassLineAmount(row.count, row.priceSelling)
+}
+
+function formulaGlassLayers(row: DraftItem): number {
+  const formula = packageFormulas.value.find((item) => item.id === row.formulaId)
+  const layers = formula?.layers.filter((layer) => layer.type === 'GLASS').length || 0
+  return layers > 0 ? layers : 1
+}
+
+function packagePieceCount(row: DraftItem): number {
+  return Math.max(0, Math.round(Number(row.pieces || row.count || 0)))
+}
+
+function glassPieceCount(row: DraftItem): number {
+  return packagePieceCount(row) * formulaGlassLayers(row)
+}
+
+function glassArea(row: DraftItem): number {
+  return (Number(row.width || 0) * Number(row.height || 0) * glassPieceCount(row)) / 10000
+}
+
+function glassKvmPrice(row: DraftItem): number {
+  const area = glassArea(row)
+  if (!(area > 0)) return 0
+  return Math.round(Number(row.glassAmount || 0) / area)
+}
+
+function rowArea(row: DraftItem) {
+  return (Number(row.width || 0) * Number(row.height || 0) * Number(row.pieces || row.count || 0)) / 10000
+}
+
 const displayItems = computed(() =>
-  draftItems.value.map((d) => ({ ...d, sum: d.count * d.priceSelling })),
+  draftItems.value.map((d) => ({ ...d, sum: rowAmount(d) })),
 )
 
 const itemsTotalSum = computed(() => displayItems.value.reduce((acc, r) => acc + r.sum, 0))
 const itemsTotalPieces = computed(() => displayItems.value.reduce((acc, r) => acc + rowPieceCount(r), 0))
 const itemsTotalKvm = computed(() =>
-  displayItems.value.reduce((acc, r) => acc + (r.isWindow ? Number(r.count) || 0 : 0), 0),
+  displayItems.value.reduce((acc, r) => acc + (r.formulaId ? glassArea(r) : r.isWindow ? Number(r.count) || 0 : 0), 0),
+)
+const itemsTotalGlass = computed(() =>
+  displayItems.value.reduce((acc, r) => {
+    if (r.formulaId) return acc + Number(r.glassAmount || 0)
+    if (r.isWindow) return acc + r.sum
+    return acc
+  }, 0),
+)
+const itemsTotalPackageCount = computed(() =>
+  displayItems.value.reduce((acc, r) => acc + (r.formulaId ? packagePieceCount(r) : 0), 0),
+)
+const itemsTotalPackageKvm = computed(() =>
+  displayItems.value.reduce((acc, r) => acc + (r.formulaId ? rowArea(r) : 0), 0),
+)
+const itemsTotalPackageMeters = computed(() =>
+  displayItems.value.reduce((acc, r) => acc + (r.formulaId ? Number(r.packageMeters || 0) : 0), 0),
+)
+const itemsTotalPackageSum = computed(() =>
+  displayItems.value.reduce((acc, r) => acc + (r.formulaId ? Number(r.assemblyAmount || 0) : 0), 0),
 )
 
 function formatInt(v: number) {
   return new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 0 }).format(Math.round(v || 0))
 }
 
-function rowPieceCount(row: { isWindow: boolean; pieces: number | null; count: number }) {
+function rowPieceCount(row: { isWindow: boolean; pieces: number | null; count: number; formulaId?: number | null }) {
+  if (row.formulaId) return glassPieceCount(row as DraftItem)
   if (row.isWindow) return Math.max(0, Math.round(Number(row.pieces) || 0))
   return Number(row.count) || 0
 }
@@ -1292,14 +1813,15 @@ function rowCountInput(row: { isWindow: boolean; pieces: number | null; count: n
   return row.isWindow ? rowPieceCount(row) : row.count
 }
 
-function goodsWeightPerSqm(goodsId: number): number {
-  return Number(goods.value.find((g) => g.id === goodsId)?.weightPerSqm || 0)
-}
-
-/** WINDOW: vazn (kg) = kv.m × 1 m² vazni */
-function rowWeight(row: { isWindow?: boolean; goodsId: number; count: number }): number | null {
+/** WINDOW: vazn (kg) = kv.m × 1 m² vazni. Steklo paket: kv.m × qavat × qalinlik × 2.5 */
+function rowWeight(row: { isWindow?: boolean; goodsId: number; count: number; glassLayers?: number | null; formulaId?: number | null; weightKg?: number | null }): number | null {
+  if (row.formulaId) return row.weightKg != null ? Number(row.weightKg) : null
   if (!row.isWindow || !(row.count > 0)) return null
-  const per = goodsWeightPerSqm(row.goodsId)
+  const g = goods.value.find((x) => x.id === row.goodsId)
+  if (isGlassPackage(row.glassLayers)) {
+    return glassPackageWeight(row.count, Number(row.glassLayers), g?.thickness, g?.weightPerSqm)
+  }
+  const per = Number(g?.weightPerSqm || 0)
   if (!(per > 0)) return null
   return Math.round(row.count * per * 100) / 100
 }
@@ -1369,6 +1891,10 @@ watch(
     const g = goods.value.find((x) => x.id === id)
     if (!g) return
     itemForm.priceCost = Number(g.priceCost || 0)
+    if (itemKind.value === 'CUT') {
+      itemForm.priceSelling = goodsPriceIn(g)
+      return
+    }
     itemForm.priceSelling = goodsPriceIn(g)
     itemForm.count = 1
     if (isWindow(g)) {
@@ -1422,9 +1948,21 @@ async function loadClientBalance() {
 
 watch(
   () => form.clientId,
-  () => {
+  (id, prev) => {
     clientBalances.value = []
     void loadClientBalance()
+    if (!prev || prev === id || !id) return
+    const rows = draftItems.value.filter((d) => d.formulaId)
+    if (!rows.length) return
+    itemError.value = t('steklopaket.clientReprice')
+    const before = itemsTotalSum.value
+    void (async () => {
+      for (const row of rows) {
+        row.priceNote = null
+        await requoteFormula(row)
+      }
+      syncPackageTotal(before)
+    })()
   },
 )
 
@@ -1446,16 +1984,21 @@ watch(
 async function load() {
   error.value = null
   try {
-    const [w, c, u, g] = await Promise.all([
+    const [w, c, u, g, cats] = await Promise.all([
       fetchWarehouses(),
       fetchClients(),
       fetchUserOptions(),
       fetchGoods(),
+      fetchGoodsCategories(),
     ])
     warehouses.value = w.data || []
     clients.value = c.data || []
     users.value = u.data || []
     goods.value = g.data || []
+    goodsCategories.value = (cats || []).slice().sort((a, b) => a.id - b.id)
+    const steklo = (await fetchStekloCatalog().catch(() => ({ data: null }))).data
+    packageFormulas.value = steklo?.formulas || []
+    stekloChitas.value = steklo?.chitas || []
     if (isEdit) {
       await fillFromOrder()
     } else if (!form.warehouseId && activeWarehouses.value[0]) {
@@ -1479,16 +2022,32 @@ async function load() {
   }
 }
 
+function onItemFormEnter(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing) return
+  const target = event.target as HTMLElement | null
+  if (!target || !['INPUT', 'SELECT'].includes(target.tagName)) return
+  if (target.closest('.dropdown')) return
+  event.preventDefault()
+  if (itemKind.value === 'PACKAGE') {
+    addPackageItems()
+    return
+  }
+  onAddItem()
+}
+
 function onAddItem() {
+  if (itemKind.value === 'PACKAGE') return
   if (!canAddItem.value || !selectedGoods.value) return
   itemError.value = null
   const g = selectedGoods.value
+  const cutMode = itemKind.value === 'CUT'
   const windowMode = isWindowGoods.value
   const selling = Number(itemForm.priceSelling)
+  const layers = cutMode && isGlassPackage(glassLayers.value) ? glassLayers.value : null
   const pieces = isService(g) ? 1 : Number(itemForm.count)
   const count = windowMode ? computedKvm.value : pieces
 
-  if (!isService(g)) {
+  if (!isService(g) && !cutMode) {
     const left = remainingStock(g.id)
     if (count > left + 1e-9) {
       itemError.value = t('saleOrderCreate.notEnoughStock', {
@@ -1499,10 +2058,12 @@ function onAddItem() {
     }
   }
 
+  const categoryId = cutMode ? itemCategoryId.value : null
+  const categorySheetsList = categoryId ? sheetsOf(categoryId) : []
   draftItems.value.push({
     key: ++draftSeq,
     goodsId: g.id,
-    goodsName: g.name,
+    goodsName: cutMode ? (selectedCategoryLabel.value || g.categoryName || g.name) : g.name,
     isWindow: windowMode,
     isService: isService(g),
     width: windowMode ? Number(itemForm.width) : null,
@@ -1511,12 +2072,280 @@ function onAddItem() {
     count,
     priceCost: Number(itemForm.priceCost),
     priceSelling: selling,
-    cutKerfMm: windowMode && itemForm.cutKerfMm !== '' ? Number(itemForm.cutKerfMm) : null,
-    cutAllowRotate: windowMode ? itemForm.cutAllowRotate : null,
+    cutKerfMm: cutMode && itemForm.cutKerfMm !== '' ? Number(itemForm.cutKerfMm) : null,
+    cutAllowRotate: cutMode ? itemForm.cutAllowRotate : null,
+    cutCategoryId: categoryId,
+    glassLayers: isGlassPackage(layers) ? layers : null,
+    spacerWidthMm: isGlassPackage(layers) ? Math.round(Number(spacerWidthMm.value) || DEFAULT_SPACER_MM) : null,
+    sealantDepthMm: isGlassPackage(layers) ? Math.round(Number(sealantDepthMm.value) || DEFAULT_SEALANT_MM) : null,
+    cutCandidateGoodsIds:
+      categorySheetsList.length
+        ? categorySheetsList.map((sheet) => sheet.id).join(',')
+        : null,
   })
-  itemForm.width = 0
-  itemForm.height = 0
-  itemForm.count = 0
+}
+
+function quoteBody(formulaId: number, width: number, height: number, count: number, meterPrice?: number, priceNote?: string) {
+  return {
+    formulaId,
+    clientId: form.clientId,
+    warehouseId: form.warehouseId || undefined,
+    width,
+    height,
+    count,
+    currency: form.currency || undefined,
+    exchangeRate: form.exchangeRate > 0 ? form.exchangeRate : undefined,
+    meterPrice,
+    priceNote,
+  }
+}
+
+function applyGlassKvmOverride(row: DraftItem) {
+  const layers = row.glassLayerPrices
+  if (layers?.length) {
+    const area = rowArea(row)
+    if (!(area > 0)) return
+    const glass = Math.round(layers.reduce((sum, price) => sum + area * Number(price || 0), 0) * 100) / 100
+    row.glassAmount = glass
+    const pieces = packagePieceCount(row)
+    if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0)) / pieces
+    return
+  }
+  const price = Number(row.glassKvmOverride || 0)
+  if (!(price > 0)) return
+  const area = glassArea(row)
+  if (!(area > 0)) return
+  const glass = Math.round(area * price * 100) / 100
+  row.glassAmount = glass
+  const pieces = packagePieceCount(row)
+  if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0)) / pieces
+}
+
+function applyQuote(row: DraftItem, quote: StekloQuote) {
+  row.formulaId = quote.formulaId
+  row.formulaName = quote.formulaName
+  row.goodsId = quote.goodsId
+  row.goodsName = quote.formulaName || quote.goodsName
+  row.isWindow = true
+  row.isService = false
+  row.width = Number(quote.width)
+  row.height = Number(quote.height)
+  row.pieces = Number(quote.pieces)
+  row.count = Number(quote.pieces)
+  row.packageMeters = Number(quote.packageMeters)
+  row.meterPrice = Number(quote.meterPrice)
+  row.glassAmount = Number(quote.glassAmount)
+  row.assemblyAmount = Number(quote.assemblyAmount)
+  row.weightKg = Number(quote.weightKg)
+  row.priceSelling = Number(quote.unitPrice)
+  row.priceCost = Number(quote.unitCost)
+  row.priceNote = quote.priceNote || null
+  row.glassLayers = null
+  row.spacerWidthMm = null
+  row.sealantDepthMm = null
+  row.cutCategoryId = null
+  row.cutCandidateGoodsIds = null
+}
+
+function syncPackageTotal(before: number) {
+  const header = Math.round(Number(form.totalSum || 0) * 100) / 100
+  const prev = Math.round(before * 100) / 100
+  if (header === 0 || Math.abs(header - prev) < 0.01) pullItemsTotal()
+}
+
+async function requoteFormula(row: DraftItem, meterPrice?: number, priceNote?: string) {
+  if (!row.formulaId || !(Number(row.width) > 0) || !(Number(row.height) > 0)) return
+  const pieces = Number(row.pieces || row.count || 0)
+  if (!(pieces > 0)) return
+  const keepPrice = meterPrice ?? (row.priceNote ? Number(row.meterPrice) : undefined)
+  const keepNote = priceNote ?? (row.priceNote || undefined)
+  try {
+    const res = await quoteSteklopaket(quoteBody(
+      row.formulaId,
+      Number(row.width),
+      Number(row.height),
+      pieces,
+      keepPrice,
+      keepNote,
+    ))
+    if (res.data) {
+      applyQuote(row, res.data)
+      applyGlassKvmOverride(row)
+    }
+  } catch (e) {
+    itemError.value = formatApiError(e)
+  }
+}
+
+function parsePackagePaste(text: string) {
+  const categoryId = packageSizes.value[0]?.categoryId || 0
+  const rows: PackageSize[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const parts = line.trim().split(/[\t;,]+/).map((part) => Number(part.trim().replace(/\s/g, '').replace(',', '.')))
+    if (parts.length < 3 || !(parts[0] > 0) || !(parts[1] > 0) || !(parts[2] > 0)) continue
+    rows.push({ categoryId, width: parts[0], height: parts[1], count: Math.max(1, Math.round(parts[2])) })
+  }
+  return rows
+}
+
+function onPackagePaste(e: ClipboardEvent) {
+  const text = e.clipboardData?.getData('text') || ''
+  const rows = parsePackagePaste(text)
+  if (!rows.length) return
+  e.preventDefault()
+  packageSizes.value = rows
+  packagePaste.value = text
+}
+
+async function addPackageItems() {
+  itemError.value = null
+  if (!headerReady.value || packageFormulaId.value <= 0) return
+  const sizes = packageSizes.value.filter((size) => size.width > 0 && size.height > 0 && size.count > 0)
+  if (!sizes.length) {
+    itemError.value = t('steklopaket.needSize')
+    return
+  }
+  const before = itemsTotalSum.value
+  const added: DraftItem[] = []
+  try {
+    for (const size of sizes) {
+      const res = await quoteSteklopaket(quoteBody(packageFormulaId.value, size.width, size.height, size.count))
+      if (!res.data?.goodsId) throw new Error(t('steklopaket.notSellable'))
+      const row: DraftItem = {
+        key: ++draftSeq,
+        goodsId: res.data.goodsId,
+        goodsName: res.data.formulaName,
+        isWindow: true,
+        isService: false,
+        width: size.width,
+        height: size.height,
+        pieces: size.count,
+        count: size.count,
+        priceCost: 0,
+        priceSelling: 0,
+        cutKerfMm: null,
+        cutAllowRotate: null,
+      }
+      applyQuote(row, res.data)
+      added.push(row)
+    }
+  } catch (e) {
+    itemError.value = formatApiError(e)
+    return
+  }
+  draftItems.value.push(...added)
+  packageSizes.value = [blankPackageSize()]
+  packagePaste.value = ''
+  syncPackageTotal(before)
+  refreshStockError()
+}
+
+function packagePieces(row: DraftItem) {
+  if (row.pieces != null && Number(row.pieces) > 0) return Math.round(Number(row.pieces))
+  const width = Number(row.width || 0)
+  const height = Number(row.height || 0)
+  if (row.isWindow && width > 0 && height > 0 && Number(row.count) > 0) {
+    return Math.max(1, Math.round((Number(row.count) * 10000) / (width * height)))
+  }
+  return Math.round(Number(row.count) || 0)
+}
+
+async function pickChitas(count: number) {
+  const chitas = stekloChitas.value.filter((item) => item.id > 0)
+  if (!chitas.length || count <= 0) return null
+  if (chitas.length === 1) return Array.from({ length: count }, () => chitas[0].id)
+  const fields = Array.from({ length: count }, (_, index) => {
+    const options = chitas.map((item) => `<option value="${item.id}">${item.name.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] || ch))}</option>`).join('')
+    return `<label style="display:block;margin:0.4rem 0;text-align:left">${index + 1}<select id="steklo-chita-${index}" class="swal2-select" style="width:100%;margin:0.2rem 0 0">${options}</select></label>`
+  }).join('')
+  const result = await Swal.fire({
+    title: t('steklopaket.pickChita'),
+    html: fields,
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: t('common.save'),
+    cancelButtonText: t('common.cancel'),
+    confirmButtonColor: '#465fff',
+    preConfirm: () => {
+      const ids = Array.from({ length: count }, (_, index) => Number((document.getElementById(`steklo-chita-${index}`) as HTMLSelectElement | null)?.value || 0))
+      if (ids.some((id) => !(id > 0))) {
+        Swal.showValidationMessage(t('steklopaket.pickChita'))
+        return false
+      }
+      return ids
+    },
+  })
+  return result.isConfirmed && Array.isArray(result.value) ? result.value as number[] : null
+}
+
+async function makePackageFromSelected() {
+  itemError.value = null
+  const picked = draftItems.value.filter((row) => selectedItemKeys.value.includes(row.key))
+  const glasses = picked.filter((row) => row.isWindow && !row.formulaId && !row.isService)
+  if (glasses.length < 2 || glasses.length !== picked.length) {
+    itemError.value = t('steklopaket.needGlass')
+    return
+  }
+  const width = Number(glasses[0].width || 0)
+  const height = Number(glasses[0].height || 0)
+  const pieces = packagePieces(glasses[0])
+  const same = glasses.every((row) => Number(row.width) === width && Number(row.height) === height && packagePieces(row) === pieces)
+  if (!(width > 0) || !(height > 0) || !(pieces > 0) || !same) {
+    itemError.value = t('steklopaket.sizeMismatch')
+    return
+  }
+  const chitaIds = await pickChitas(glasses.length - 1)
+  if (!chitaIds) {
+    if (!stekloChitas.value.length) itemError.value = t('steklopaket.pickChita')
+    return
+  }
+  const layers: { type: 'GLASS' | 'CHITA'; productId: number }[] = []
+  glasses.forEach((row, index) => {
+    if (index > 0) layers.push({ type: 'CHITA', productId: chitaIds[index - 1] })
+    layers.push({ type: 'GLASS', productId: row.goodsId })
+  })
+  const before = itemsTotalSum.value
+  try {
+    const ensured = await ensureStekloFormula(layers)
+    const formulaId = ensured.data?.id
+    if (!formulaId) throw new Error(t('steklopaket.notSellable'))
+    const quoted = await quoteSteklopaket(quoteBody(formulaId, width, height, pieces))
+    if (!quoted.data?.goodsId) throw new Error(t('steklopaket.notSellable'))
+    const row: DraftItem = {
+      key: ++draftSeq,
+      goodsId: quoted.data.goodsId,
+      goodsName: quoted.data.formulaName,
+      isWindow: true,
+      isService: false,
+      width,
+      height,
+      pieces,
+      count: pieces,
+      priceCost: 0,
+      priceSelling: 0,
+      cutKerfMm: null,
+      cutAllowRotate: null,
+    }
+    applyQuote(row, quoted.data)
+    if (ensured.data && !packageFormulas.value.some((formula) => formula.id === ensured.data!.id)) {
+      packageFormulas.value = [...packageFormulas.value, ensured.data]
+    }
+    const glass = Math.round(glasses.reduce((acc, old) => acc + glassLineAmount(Number(old.count) || 0, Number(old.priceSelling) || 0), 0) * 100) / 100
+    const sourceArea = glasses.reduce((acc, old) => acc + (Number(old.count) || 0), 0)
+    row.glassKvmOverride = sourceArea > 0 ? glass / sourceArea : null
+    applyGlassKvmOverride(row)
+    for (const old of glasses) {
+      if (old.itemId) removedItems.value.push(old)
+    }
+    const drop = new Set(glasses.map((old) => old.key))
+    draftItems.value = draftItems.value.filter((old) => !drop.has(old.key))
+    selectedItemKeys.value = []
+    draftItems.value.push(row)
+    syncPackageTotal(before)
+    refreshStockError()
+  } catch (e) {
+    itemError.value = formatApiError(e)
+  }
 }
 
 function sameKind(g: Goods, row: { isWindow: boolean; isService: boolean }) {
@@ -1531,13 +2360,14 @@ function usesCategory(row: DraftItem) {
 
 function categoryLabel(id?: number | null) {
   if (id == null) return ''
-  return cutCategories.value.find((c) => c.id === id)?.label
+  return goodsCategories.value.find((c) => c.id === id)?.name
+    || cutCategories.value.find((c) => c.id === id)?.label
     || goods.value.find((g) => g.categoryId === id)?.categoryName
     || `#${id}`
 }
 
 function categoryOptionsFor(row: DraftItem) {
-  const options = cutCategories.value.map((c) => ({ value: c.id, label: c.label }))
+  const options = productCategoryOptions.value.map((c) => ({ value: c.value, label: c.label }))
   const id = row.cutCategoryId
   if (id != null && !options.some((o) => o.value === id)) {
     options.unshift({ value: id, label: categoryLabel(id) })
@@ -1567,8 +2397,8 @@ function rowGoodsOptions(row: DraftItem) {
     .map((g) => ({ value: g.id, label: g.name }))
 }
 
-function stockIsShort(row: { goodsId: number; isService: boolean; itemId?: number }) {
-  if (row.isService || row.itemId) return false
+function stockIsShort(row: { goodsId: number; isService: boolean; itemId?: number; formulaId?: number | null }) {
+  if (row.isService || row.itemId || row.formulaId) return false
   return remainingStock(row.goodsId) < -1e-9
 }
 
@@ -1595,6 +2425,16 @@ function onRowMeasure(key: number, field: 'width' | 'height', e: Event) {
     input.value = String(row[field] ?? '')
     return
   }
+  if (row.formulaId) {
+    detachSaved(row)
+    row[field] = value
+    const pieces = Number(row.pieces || row.count || 0)
+    row.pieces = pieces
+    row.count = pieces
+    const before = itemsTotalSum.value
+    void requoteFormula(row).then(() => syncPackageTotal(before))
+    return
+  }
   if (Number(row[field]) === value) return
   detachSaved(row)
   row[field] = value
@@ -1603,6 +2443,54 @@ function onRowMeasure(key: number, field: 'width' | 'height', e: Event) {
   const pieces = Number(row.pieces || 0)
   if (width > 0 && height > 0 && pieces > 0) row.count = windowKvm(width, height, pieces)
   refreshStockError()
+}
+
+function onRowGlassPrice(key: number, glassIndex: number, e: Event) {
+  const row = draftItems.value.find((d) => d.key === key)
+  const input = e.target as HTMLInputElement
+  if (!row?.formulaId || orderFinal.value) return
+  const { text, value } = formatAmountInput(input.value)
+  const prices = glassLayerPricesOf(row)
+  const current = prices[glassIndex] ?? 0
+  const area = rowArea(row)
+  if (!(value > 0) || !(area > 0) || glassIndex < 0 || glassIndex >= prices.length) {
+    input.value = amountToText(current)
+    return
+  }
+  input.value = text
+  if (Math.abs(current - value) < 0.5) return
+  detachSaved(row)
+  const before = itemsTotalSum.value
+  prices[glassIndex] = value
+  row.glassLayerPrices = prices
+  row.glassKvmOverride = null
+  const glass = Math.round(prices.reduce((sum, price) => sum + area * price, 0) * 100) / 100
+  const pieces = packagePieceCount(row)
+  row.glassAmount = glass
+  if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0)) / pieces
+  syncPackageTotal(before)
+}
+
+function onRowGlassCount(key: number, e: Event) {
+  const row = draftItems.value.find((d) => d.key === key)
+  const input = e.target as HTMLInputElement
+  if (!row?.formulaId || orderFinal.value) return
+  const layers = formulaGlassLayers(row)
+  const glass = Math.round(Number(input.value))
+  if (!(glass > 0)) {
+    input.value = String(glassPieceCount(row))
+    return
+  }
+  const packages = Math.max(1, Math.round(glass / layers))
+  if (packages === packagePieceCount(row)) {
+    input.value = String(packages * layers)
+    return
+  }
+  detachSaved(row)
+  row.pieces = packages
+  row.count = packages
+  const before = itemsTotalSum.value
+  void requoteFormula(row).then(() => syncPackageTotal(before))
 }
 
 function onRowCount(key: number, e: Event) {
@@ -1617,6 +2505,13 @@ function onRowCount(key: number, e: Event) {
   }
   if (current === value) return
   detachSaved(row)
+  if (row.formulaId) {
+    row.pieces = Math.max(1, Math.round(value))
+    row.count = row.pieces
+    const before = itemsTotalSum.value
+    void requoteFormula(row).then(() => syncPackageTotal(before))
+    return
+  }
   if (row.isWindow) {
     row.pieces = Math.max(1, Math.round(value))
     const width = Number(row.width || 0)
@@ -1628,10 +2523,51 @@ function onRowCount(key: number, e: Event) {
   refreshStockError()
 }
 
+async function onRowPrice(key: number, e: Event) {
+  const row = draftItems.value.find((d) => d.key === key)
+  const input = e.target as HTMLInputElement
+  if (!row || orderFinal.value) return
+  const { text, value } = formatAmountInput(input.value)
+  input.value = text
+  if (!(value > 0)) {
+    input.value = amountToText(row.formulaId ? Number(row.meterPrice || 0) : row.priceSelling)
+    return
+  }
+  if (row.formulaId) {
+    if (!auth.canOverridePackagePrice) {
+      input.value = amountToText(Number(row.meterPrice || 0))
+      return
+    }
+    const result = await Swal.fire({
+      title: t('steklopaket.priceNote'),
+      input: 'text',
+      inputAttributes: { required: 'true' },
+      showCancelButton: true,
+      confirmButtonText: t('common.save'),
+      cancelButtonText: t('common.cancel'),
+      confirmButtonColor: '#465fff',
+    })
+    const note = String(result.value || '')
+    if (!result.isConfirmed || !note.trim()) {
+      input.value = amountToText(Number(row.meterPrice || 0))
+      return
+    }
+    detachSaved(row)
+    row.meterPrice = value
+    row.priceNote = note.trim()
+    const before = itemsTotalSum.value
+    void requoteFormula(row, value, note.trim()).then(() => syncPackageTotal(before))
+    return
+  }
+  if (Math.abs(Number(row.priceSelling) - value) < 1e-9) return
+  detachSaved(row)
+  row.priceSelling = value
+}
+
 function changeRowGoods(key: number, goodsId: number) {
   const row = draftItems.value.find((d) => d.key === key)
   const g = goods.value.find((x) => x.id === goodsId)
-  if (!row || !g || row.goodsId === goodsId || orderFinal.value) return
+  if (!row || !g || row.formulaId || row.goodsId === goodsId || orderFinal.value) return
   if (row.itemId) {
     removedItems.value.push({ ...row })
     row.itemId = undefined
@@ -1680,6 +2616,19 @@ function copySelectedItems() {
       cutAllowRotate: row.cutAllowRotate,
       cutCandidateGoodsIds: row.cutCandidateGoodsIds,
       cutCategoryId: row.cutCategoryId,
+      glassLayers: row.glassLayers ?? null,
+      spacerWidthMm: row.spacerWidthMm ?? null,
+      sealantDepthMm: row.sealantDepthMm ?? null,
+      formulaId: row.formulaId ?? null,
+      formulaName: row.formulaName ?? null,
+      packageMeters: row.packageMeters ?? null,
+      meterPrice: row.meterPrice ?? null,
+      glassAmount: row.glassAmount ?? null,
+      glassKvmOverride: row.glassKvmOverride ?? null,
+      glassLayerPrices: row.glassLayerPrices ? [...row.glassLayerPrices] : null,
+      assemblyAmount: row.assemblyAmount ?? null,
+      weightKg: row.weightKg ?? null,
+      priceNote: row.priceNote ?? null,
     })
   }
   refreshStockError()
@@ -1700,27 +2649,44 @@ let originalOrderDate = ''
 
 function toDraft(it: SaleOrderItem): DraftItem {
   const g = goods.value.find((x) => x.id === it.goodsId)
-  const windowMode = isWindow(g)
+  const formulaId = it.formulaId ?? null
+  const windowMode = !!formulaId || isWindow(g)
   const width = Number(it.width || 0)
   const height = Number(it.height || 0)
   const count = Number(it.count || 0)
+  const pieces = formulaId
+    ? Math.max(1, Math.round(count))
+    : windowMode && width > 0 && height > 0
+      ? Math.max(1, Math.round((count * 10000) / (width * height)))
+      : null
   return {
     key: ++draftSeq,
     itemId: it.id,
     goodsId: Number(it.goodsId),
-    goodsName: it.goodsName || g?.name || `#${it.goodsId}`,
+    goodsName: formulaId ? (it.formulaName || it.goodsName || g?.name || `#${it.goodsId}`) : (it.goodsName || g?.name || `#${it.goodsId}`),
     isWindow: windowMode,
-    isService: isService(g),
+    isService: formulaId ? false : isService(g),
     width: windowMode ? width : null,
     height: windowMode ? height : null,
-    pieces: windowMode && width > 0 && height > 0 ? Math.max(1, Math.round((count * 10000) / (width * height))) : null,
+    pieces,
     count,
     priceCost: Number(it.priceCost || 0),
     priceSelling: Number(it.priceSelling || 0),
     cutKerfMm: it.cutKerfMm != null ? Number(it.cutKerfMm) : null,
     cutAllowRotate: it.cutAllowRotate ?? null,
     cutCandidateGoodsIds: it.cutCandidateGoodsIds || null,
-    cutCategoryId: it.cutCategoryId ?? null,
+    cutCategoryId: formulaId ? null : (it.cutCategoryId ?? null),
+    glassLayers: formulaId || !isGlassPackage(it.glassLayers) ? null : Number(it.glassLayers),
+    spacerWidthMm: formulaId || !isGlassPackage(it.glassLayers) ? null : Number(it.spacerWidthMm || DEFAULT_SPACER_MM),
+    sealantDepthMm: formulaId || !isGlassPackage(it.glassLayers) ? null : Number(it.sealantDepthMm || DEFAULT_SEALANT_MM),
+    formulaId,
+    formulaName: it.formulaName ?? null,
+    packageMeters: it.packageMeters ?? null,
+    meterPrice: it.meterPrice ?? null,
+    glassAmount: it.glassAmount ?? null,
+    assemblyAmount: it.assemblyAmount ?? null,
+    weightKg: it.weightKg != null ? Number(it.weightKg) : null,
+    priceNote: it.priceNote ?? null,
   }
 }
 
@@ -1761,17 +2727,25 @@ watch(
 )
 
 function itemPayload(d: DraftItem): SaleOrderInitialItem {
+  const pieces = Number(d.pieces || d.count || 0)
   return {
     goodsId: d.goodsId,
     priceCost: d.priceCost,
     priceSelling: d.priceSelling,
-    count: d.isWindow ? Number(d.pieces) : d.count,
+    count: d.formulaId ? pieces : d.isWindow ? Number(d.pieces) : d.count,
     width: d.width ?? undefined,
     height: d.height ?? undefined,
-    cutKerfMm: d.cutKerfMm ?? undefined,
-    cutAllowRotate: d.cutAllowRotate ?? undefined,
-    cutCandidateGoodsIds: d.cutCandidateGoodsIds || undefined,
-    cutCategoryId: d.cutCategoryId || undefined,
+    cutKerfMm: d.formulaId ? undefined : d.cutKerfMm ?? undefined,
+    cutAllowRotate: d.formulaId ? undefined : d.cutAllowRotate ?? undefined,
+    cutCandidateGoodsIds: d.formulaId ? undefined : d.cutCandidateGoodsIds || undefined,
+    cutCategoryId: d.formulaId ? undefined : d.cutCategoryId || undefined,
+    glassLayers: d.formulaId || !isGlassPackage(d.glassLayers) ? undefined : Number(d.glassLayers),
+    spacerWidthMm: d.formulaId || !isGlassPackage(d.glassLayers) ? undefined : Number(d.spacerWidthMm || DEFAULT_SPACER_MM),
+    sealantDepthMm: d.formulaId || !isGlassPackage(d.glassLayers) ? undefined : Number(d.sealantDepthMm || DEFAULT_SEALANT_MM),
+    formulaId: d.formulaId || undefined,
+    glassAmount: d.formulaId ? Number(d.glassAmount || 0) : undefined,
+    meterPrice: d.formulaId && d.priceNote ? Number(d.meterPrice || 0) : undefined,
+    priceNote: d.formulaId && d.priceNote ? d.priceNote : undefined,
   }
 }
 
@@ -1942,10 +2916,22 @@ async function onCreateClient() {
 .sub { margin-top: 0.25rem; font-size: 0.875rem; color: #6b7280; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.25rem 1.25rem 1rem; border-bottom: 1px solid #f3f4f6; }
 .item-form-block { padding: 0.85rem 1.25rem 1rem; }
-.form-row { display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 0.45rem 0.5rem; width: 100%; }
+.form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.45rem 0.5rem; width: 100%; }
 .lbl { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; font-weight: 500; color: #6b7280; }
-.kind-inline { flex: 0 0 auto; min-width: 0; }
-.product-pick { flex: 1 1 0; min-width: 12rem; }
+.kind-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 0.7rem; }
+.cut-category { flex: 0 1 18rem; width: 18rem; min-width: 14rem; max-width: 100%; }
+.kind-label { font-size: 0.75rem; font-weight: 500; color: #6b7280; white-space: nowrap; }
+.cut-block-hint { margin-top: 0.45rem; font-size: 0.75rem; color: #475467; }
+.product-pick { flex: 1 1 auto; min-width: 12rem; }
+.product-stack { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 0.45rem; min-width: 0; }
+.stack-top { display: flex; align-items: flex-end; gap: 0.45rem 0.5rem; width: 100%; min-width: 0; }
+.stack-bottom { display: flex; align-items: flex-end; gap: 0.5rem; width: 100%; }
+.stack-bottom .form-add { margin-left: auto; }
+.category-name { width: 12rem; min-width: 9rem; flex: 0 1 12rem; }
+.product-name { width: 12rem; min-width: 12rem; flex: 0 0 auto; }
+.stack-top .field-xs { flex: 0 1 4.5rem; width: auto; min-width: 3.5rem; }
+.stack-top .field-sm { flex: 1 1 5rem; width: auto; min-width: 4.25rem; }
+.stack-top .field-md { flex: 1 1 6.5rem; width: auto; min-width: 5.5rem; }
 .field-xs { flex: 0 1 5rem; width: 5rem; min-width: 4.25rem; }
 .field-sm { flex: 0 1 6rem; width: 6rem; min-width: 5rem; }
 .field-md { flex: 0 1 8rem; width: 8rem; min-width: 6.5rem; }
@@ -1955,10 +2941,10 @@ async function onCreateClient() {
 .field-md .field { padding: 0 0.45rem; font-size: 0.8125rem; }
 /* SearchableSelect (2.75rem) → form .field (2.5rem) bilan teng */
 .form-row :deep(.field-btn) { height: 2.5rem; }
-.form-row .kind-toggle { height: 2.5rem; }
+.form-row .kind-toggle { height: auto; }
 .form-row .btn { height: 2.5rem; }
 .form-row .field { height: 2.5rem; }
-.client-row { display: flex; align-items: stretch; gap: 0.5rem; }
+.client-row { display: flex; align-items: flex-end; gap: 0.5rem; }
 .client-row > :first-child { flex: 1; min-width: 0; }
 .client-add { flex-shrink: 0; white-space: nowrap; }
 .field { height: 2.5rem; width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; background: #fff; padding: 0 0.75rem; font-size: 0.875rem; }
@@ -1980,7 +2966,7 @@ async function onCreateClient() {
 .ghost:disabled { opacity: 0.55; cursor: not-allowed; }
 .danger { font-size: 0.8125rem; font-weight: 500; color: #dc2626; }
 .th { padding: 0.75rem 1rem; text-align: left; font-size: 0.75rem; font-weight: 500; color: #6b7280; white-space: nowrap; }
-.td { padding: 0.75rem 1rem; font-size: 0.875rem; color: #4b5563; }
+.td { padding: 0.65rem 0.75rem; font-size: 0.875rem; color: #4b5563; vertical-align: middle; white-space: nowrap; }
 .empty { padding: 2rem 1.25rem; text-align: center; font-size: 0.875rem; color: #6b7280; }
 .err { border-radius: 0.5rem; border: 1px solid #fecaca; background: #fef2f2; padding: 0.75rem 1rem; font-size: 0.875rem; color: #dc2626; }
 .warn { border-radius: 0.5rem; border: 1px solid #fde68a; background: #fffbeb; padding: 0.75rem 1rem; font-size: 0.875rem; color: #b45309; }
@@ -1991,6 +2977,7 @@ async function onCreateClient() {
 .dark .new-badge { background: rgba(18, 183, 106, 0.15); color: #6ce9a6; }
 .row-check { width: 1rem; height: 1rem; accent-color: #465fff; }
 .product-cell { display: flex; align-items: center; gap: 0.375rem; min-width: 14rem; }
+.product-cell-layers { min-width: 0; width: max-content; }
 .product-cell :deep(.field-btn) { height: 2.25rem; padding: 0 0.5rem; font-size: 0.8125rem; }
 .product-cell.short :deep(.field-btn) { border-color: #dc2626; }
 .icon-btn {
@@ -2007,6 +2994,7 @@ async function onCreateClient() {
 .icon-btn:hover:not(:disabled) { background: #fef2f2; }
 .icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .cell-input { height: 2.25rem; width: 4.75rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background: #fff; padding: 0 0.45rem; font-size: 0.8125rem; color: #374151; }
+.cell-input-sum { width: 6.5rem; }
 .cell-input:disabled { background: #f3f4f6; color: #6b7280; }
 .cell-input:disabled { background: #f9fafb; cursor: not-allowed; }
 .dark .cell-input { border-color: #374151; background: #111827; color: #e5e7eb; }
@@ -2018,13 +3006,112 @@ async function onCreateClient() {
 .copy-note { margin: 0; font-size: 0.75rem; font-weight: 600; color: #dc2626; }
 .dark .client-debt { color: #f87171; }
 .total-field { font-size: 1rem; font-weight: 600; }
-.kind-toggle { display: inline-flex; height: 2.5rem; border-radius: 0.5rem; border: 1px solid #d1d5db; background: #f9fafb; padding: 0.2rem; gap: 0.2rem; }
-.kind-btn { display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 0.375rem; padding: 0 0.75rem; font-size: 0.8125rem; font-weight: 500; color: #6b7280; white-space: nowrap; transition: background 0.15s ease, color 0.15s ease; }
+.kind-toggle { display: inline-flex; flex-wrap: nowrap; align-items: flex-start; height: auto; border-radius: 0.5rem; border: 1px solid #d1d5db; background: #f9fafb; padding: 0.2rem; gap: 0.2rem; }
+.kind-btn { display: inline-flex; align-items: center; gap: 0.35rem; height: 2.1rem; border-radius: 0.375rem; padding: 0 0.75rem; font-size: 0.8125rem; font-weight: 500; color: #6b7280; white-space: nowrap; transition: background 0.15s ease, color 0.15s ease; }
 .kind-btn:hover:not(.active) { color: #374151; }
 .kind-btn.active { background: #fff; color: #465fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1); }
 .kind-badge { display: inline-flex; border-radius: 9999px; padding: 0.125rem 0.6rem; font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
 .kind-badge.product { background: #eef2ff; color: #465fff; }
+.kind-badge.cut { background: #f4f3ff; color: #5925dc; }
 .kind-badge.service { background: #fff7ed; color: #c2410c; }
+.kind-badge.paket { background: #ecfdf3; color: #027a48; }
+.meter-note { margin-top: 0.15rem; font-size: 0.75rem; font-weight: 600; color: #027a48; }
+.formula-layers { white-space: pre-line; line-height: 1.35; }
+.kind-badge.steklo { background: #eef4ff; color: #3538cd; }
+.kind-badge.cut { background: #f2f4f7; color: #475467; }
+.items-head,
+.item-main,
+.items-foot {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1.8fr) 7.75rem 6.5rem 9.5rem 7.25rem 4.25rem 2.5rem;
+  column-gap: 0.65rem;
+  align-items: center;
+}
+.items-head { padding: 0.55rem 0.75rem; font-size: 0.75rem; font-weight: 500; color: #667085; }
+.item-card { border-bottom: 1px solid #f2f4f7; }
+.item-main,
+.items-foot { padding: 0.6rem 0.75rem; }
+.items-foot { background: #f9fafb; font-weight: 600; color: #344054; }
+.item-card.row-picked { background: #f5f8ff; }
+.c-idx { display: inline-flex; align-items: center; gap: 0.35rem; }
+.product-name { display: flex; align-items: center; gap: 0.35rem; min-width: 0; overflow: hidden; }
+.product-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kind-badge { flex-shrink: 0; }
+.expand-btn { display: inline-flex; flex-shrink: 0; border: 0; background: transparent; padding: 0; color: #667085; }
+.expand-btn :deep(svg.open) { transform: rotate(90deg); }
+.size-pair,
+.qty-pair { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.cell-input-size { width: 3.35rem; }
+.cell-label { display: none; }
+.item-detail { padding: 0.15rem 0.75rem 0.7rem 2.6rem; background: #f8fafc; }
+.layer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 1rem; padding: 0.28rem 0; font-size: 0.8125rem; color: #344054; }
+.layer-name { min-width: 6.5rem; font-weight: 600; }
+.meter-rate { display: inline-flex; align-items: center; gap: 0.35rem; color: #667085; font-size: 0.75rem; font-weight: 600; }
+.c-menu { position: relative; z-index: 40; justify-self: end; }
+.row-menu-pop { position: fixed; z-index: 80; min-width: 9rem; border: 1px solid #eaecf0; border-radius: 0.5rem; background: #fff; box-shadow: 0 8px 24px rgb(16 24 40 / 12%); padding: 0.25rem; transform: translateX(-100%); }
+.row-menu-pop button { display: block; width: 100%; border: 0; background: transparent; border-radius: 0.375rem; padding: 0.45rem 0.6rem; text-align: left; font-size: 0.8125rem; color: #344054; }
+.row-menu-pop button:hover:not(:disabled) { background: #f2f4f7; }
+.row-menu-pop button.danger { color: #b42318; }
+.row-menu-pop button:disabled { opacity: 0.45; }
+.menu-backdrop { position: fixed; inset: 0; z-index: 30; background: transparent; }
+:global(html.dark) .items-foot { background: rgb(255 255 255 / 3%); color: #e5e7eb; }
+:global(html.dark) .item-card { border-bottom-color: #1f2937; }
+:global(html.dark) .item-detail { background: rgb(255 255 255 / 3%); }
+:global(html.dark) .kind-badge.steklo { background: rgb(70 95 255 / 18%); color: #a5b4fc; }
+:global(html.dark) .kind-badge.cut { background: rgb(255 255 255 / 8%); color: #d0d5dd; }
+:global(html.dark) .row-menu-pop { border-color: #344054; background: #111827; }
+:global(html.dark) .row-menu-pop button { color: #e5e7eb; }
+:global(html.dark) .row-menu-pop button:hover:not(:disabled) { background: #1f2937; }
+@media (max-width: 767px) {
+  .items-head { display: none; }
+  .items-board { display: flex; flex-direction: column; gap: 0.65rem; padding: 0.75rem; }
+  .item-card { border: 1px solid #eaecf0; border-radius: 0.75rem; }
+  .item-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem 0.75rem;
+  }
+  .c-idx { order: 1; }
+  .c-product { order: 2; flex: 1 1 8rem; }
+  .c-menu { order: 3; }
+  .c-size,
+  .c-qty,
+  .c-weight { order: 4; flex: 1 1 5.5rem; }
+  .c-area { order: 5; flex: 1 1 9rem; }
+  .c-sum { order: 6; flex: 1 1 7rem; }
+  .cell-label { display: block; margin-bottom: 0.15rem; font-size: 0.6875rem; font-weight: 600; color: #667085; }
+  .items-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.45rem 0.75rem;
+    border: 1px solid #eaecf0;
+    border-radius: 0.75rem;
+  }
+  .items-foot .c-product { grid-column: 1 / -1; }
+  .item-detail { padding-left: 0.75rem; }
+}
+.formula-bit { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; font-weight: 600; color: #027a48; }
+.package-size { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.35rem; }
+.package-category { flex: 1 1 16rem; width: 16rem; min-width: 14rem; max-width: 18rem; }
+.package-size .field { width: 6.5rem; }
+.package-size-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.45rem; }
+.package-paste { min-height: 4.5rem; margin-top: 0.45rem; }
+.cut-nest { display: flex; flex-direction: column; align-items: stretch; gap: 0.25rem; }
+.paket-nest { display: flex; flex-direction: column; gap: 0.2rem; }
+.paket-btn {
+  height: 1.45rem;
+  border-radius: 0.3rem;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  padding: 0 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #475467;
+  white-space: nowrap;
+}
+.paket-btn.active { border-color: #6ce9a6; background: #ecfdf3; color: #027a48; }
 :global(html.dark .cut-compose) { border-color: #374151; background: rgb(255 255 255 / 3%); }
 :global(html.dark .cut-note),
 :global(html.dark .cut-pick),
@@ -2034,7 +3121,13 @@ async function onCreateClient() {
 :global(html.dark .kind-toggle) { border-color: #374151; background: #111827; }
 :global(html.dark .kind-btn.active) { background: #1f2937; color: #a5b4fc; }
 :global(html.dark .kind-badge.product) { background: rgba(70, 95, 255, 0.15); color: #a5b4fc; }
+:global(html.dark .kind-badge.cut) { background: rgb(255 255 255 / 8%); color: #d0d5dd; }
 :global(html.dark .kind-badge.service) { background: rgba(249, 115, 22, 0.15); color: #fdba74; }
+:global(html.dark .kind-badge.paket) { background: rgba(18, 183, 106, 0.15); color: #6ce9a6; }
+:global(html.dark .meter-note),
+:global(html.dark .formula-bit) { color: #6ce9a6; }
+:global(html.dark .paket-btn) { border-color: #374151; background: #111827; color: #d0d5dd; }
+:global(html.dark .paket-btn.active) { border-color: #12b76a; background: rgba(18, 183, 106, 0.15); color: #6ce9a6; }
 .total-row { display: flex; align-items: stretch; gap: 0.5rem; }
 .total-row > .field { flex: 1; min-width: 0; }
 .pull-total-btn { display: inline-flex; height: 2.5rem; width: 2.5rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 0.5rem; border: 1px solid #c7d2fe; background: #eef2ff; color: #465fff; transition: background 0.15s ease; }
@@ -2058,7 +3151,7 @@ async function onCreateClient() {
 .details-grid .total-field { height: 2.5rem; font-size: 0.875rem; }
 .details-grid .pull-total-btn { height: 2.5rem; width: 2.5rem; }
 .details-grid .total-row { align-items: center; }
-.step-head { display: flex; align-items: center; gap: 0.625rem; margin: 0; flex-shrink: 0; }
+.step-head { display: flex; align-items: center; gap: 0.625rem; margin: 0; flex-shrink: 0; align-self: center; }
 .step-num { display: inline-flex; height: 1.5rem; width: 1.5rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; background: #eff4ff; font-size: 0.75rem; font-weight: 700; color: #465fff; }
 .step-num.done { background: #465fff; color: #fff; }
 .step-title { font-size: 0.9375rem; font-weight: 600; color: #1f2937; white-space: nowrap; }
@@ -2069,7 +3162,7 @@ async function onCreateClient() {
 .type-row-main {
   flex-wrap: nowrap;
   justify-content: flex-start;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.5rem 0.65rem;
 }
 .type-row-main .type-toggle {
@@ -2123,18 +3216,46 @@ async function onCreateClient() {
   height: 2.5rem;
   padding-inline: 0.65rem 1.75rem;
 }
+.date-compact {
+  flex: 0 0 auto;
+  width: 9.75rem;
+  min-width: 9.75rem;
+  margin: 0;
+}
+.type-row-main .date-compact.lbl {
+  gap: 0.2rem;
+  font-size: 0.7rem;
+  line-height: 1.1;
+  color: #667085;
+}
+.client-row .due-inline.lbl {
+  gap: 0.2rem;
+  font-size: 0.7rem;
+  line-height: 1.1;
+  color: #667085;
+}
+.date-compact :deep(.date-field),
+.date-compact :deep(.field) {
+  height: 2.5rem;
+  width: 100%;
+}
 .type-row-main .seller-compact {
-  margin-left: auto;
-  order: 99; /* doim o‘ng chetda */
+  margin-left: 0;
+  order: 0;
 }
 .type-row-main .seller-compact .field { height: 2.5rem; width: 100%; }
+.client-row .due-inline {
+  flex-shrink: 0;
+}
+.client-row .due-inline :deep(.date-field),
+.client-row .due-inline :deep(.field) {
+  height: 2.5rem;
+}
+@media (max-width: 1280px) {
+  .type-row-main { flex-wrap: wrap; }
+}
 @media (max-width: 1100px) {
   .type-row-main { flex-wrap: wrap; }
-  .type-row-main .seller-compact {
-    order: 99;
-    margin-left: auto;
-    flex: 0 0 14rem !important;
-  }
 }
 .details-notes { margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
 .reveal-enter-active { transition: opacity 0.2s ease, transform 0.2s ease; }
@@ -2145,7 +3266,7 @@ async function onCreateClient() {
 @media (max-width: 640px) {
   .details-grid { grid-template-columns: 1fr; }
   .details-grid .span-2 { grid-column: auto; }
-  .type-toggle, .warehouse-compact { width: 100%; max-width: none; }
+  .type-toggle, .warehouse-compact, .date-compact { width: 100%; max-width: none; min-width: 0; }
   .type-row-main .seller-compact {
     width: 100%;
     min-width: 0;

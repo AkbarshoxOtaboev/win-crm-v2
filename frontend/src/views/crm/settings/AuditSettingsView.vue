@@ -31,11 +31,11 @@
           </label>
           <label class="lbl">
             {{ t('settings.audit.fromDate') }}
-            <input v-model="filters.fromDate" type="date" class="field" />
+            <DateField v-model="filters.fromDate" class="field" />
           </label>
           <label class="lbl">
             {{ t('settings.audit.toDate') }}
-            <input v-model="filters.toDate" type="date" class="field" />
+            <DateField v-model="filters.toDate" class="field" />
           </label>
           <label class="lbl">
             {{ t('common.perPage') }}
@@ -133,6 +133,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ListFilter, RefreshCw } from 'lucide-vue-next'

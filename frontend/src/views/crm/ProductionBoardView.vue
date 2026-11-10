@@ -23,11 +23,11 @@
         <div class="filter-row">
           <label class="filter-date">
             <span>{{ t('common.from') }}</span>
-            <input v-model="fromDate" type="date" class="field" :max="toDate || undefined" @change="loadBoard" />
+            <DateField v-model="fromDate" class="field" :max="toDate || undefined" @change="loadBoard" />
           </label>
           <label class="filter-date">
             <span>{{ t('common.to') }}</span>
-            <input v-model="toDate" type="date" class="field" :min="fromDate || undefined" @change="loadBoard" />
+            <DateField v-model="toDate" class="field" :min="fromDate || undefined" @change="loadBoard" />
           </label>
           <button
             type="button"
@@ -128,6 +128,10 @@
                     <tr>
                       <td class="font-medium text-gray-800 dark:text-white/90">
                         {{ it.goodsName || '—' }}
+                        <div v-if="it.formula" class="pkg-formula">{{ it.formula }}</div>
+                        <div v-if="cutSheetCount(it) > Number(it.pieces || 0)" class="pkg-formula">
+                          {{ t('productionBoard.cutSheets', { n: cutSheetCount(it) }) }}
+                        </div>
                         <button
                           v-if="canCut(it)"
                           type="button"
@@ -144,7 +148,12 @@
                       <td class="whitespace-nowrap">{{ sizeLabel(it) }}</td>
                       <td class="text-right">{{ it.pieces != null ? money(it.pieces) : '—' }}</td>
                       <td class="whitespace-nowrap text-right">
-                        {{ money(it.count) }}<span v-if="it.width != null && it.height != null" class="unit"> {{ t('productionBoard.kvm') }}</span>
+                        <template v-if="it.packageMeters != null">
+                          {{ money(Number(it.packageMeters)) }} {{ t('saleOrderCreate.meterUnit') }}
+                        </template>
+                        <template v-else>
+                          {{ money(it.count) }}<span v-if="it.width != null && it.height != null" class="unit"> {{ t('productionBoard.kvm') }}</span>
+                        </template>
                       </td>
                     </tr>
                     <tr v-if="canCut(it) && isCutOpen(o, it)" class="cut-row">
@@ -155,7 +164,7 @@
                           :goods-id="Number(it.goodsId)"
                           :piece-width="Number(it.width)"
                           :piece-height="Number(it.height)"
-                          :quantity="Number(it.pieces)"
+                          :quantity="cutSheetCount(it)"
                           :kerf="it.cutKerfMm != null ? Number(it.cutKerfMm) : ''"
                           :allow-rotate="it.cutAllowRotate !== false"
                         />
@@ -242,6 +251,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CheckCircle2, ChevronDown, FilterX, RefreshCw, Scissors, X } from 'lucide-vue-next'
@@ -346,6 +356,14 @@ function isCutOpen(o: ProductionOrder, it: ProductionOrderItem) {
 
 function toggleCut(o: ProductionOrder, it: ProductionOrderItem) {
   cutToggled.value = { ...cutToggled.value, [cutKey(o, it)]: !isCutOpen(o, it) }
+}
+
+function cutSheetCount(it: ProductionOrderItem) {
+  const sheets = Number(it.cutSheets)
+  if (sheets > 0) return sheets
+  const pieces = Number(it.pieces || 0)
+  const layers = Number(it.glassLayers || 0)
+  return layers === 2 || layers === 3 ? pieces * layers : pieces
 }
 
 function sizeLabel(it: ProductionOrderItem) {
@@ -512,6 +530,8 @@ onMounted(async () => {
 .po-images { flex: 0 1 18rem; }
 .po-body h4 { margin-bottom: 0.35rem; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #6b7280; }
 .muted { font-size: 0.82rem; color: #9ca3af; }
+.pkg-formula { margin-top: 0.15rem; font-size: 0.75rem; font-weight: 600; color: #027a48; }
+.dark .pkg-formula { color: #6ce9a6; }
 .items-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .items-table th { padding: 0.35rem 0.5rem; text-align: left; font-size: 0.7rem; font-weight: 500; color: #9ca3af; border-bottom: 1px solid #f3f4f6; }
 .items-table th.text-right { text-align: right; }

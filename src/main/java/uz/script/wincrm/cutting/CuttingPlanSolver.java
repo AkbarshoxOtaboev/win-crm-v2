@@ -43,6 +43,31 @@ public final class CuttingPlanSolver {
     public record Assignment(long itemId, List<SheetUse> sheets, List<Pick> picks) {
     }
 
+    /**
+     * REMNANT_FIRST — avval ombor qoldig‘i, qolgani listdan.
+     * SHEET_FIRST — avval list, qolgani qoldiqdan.
+     * SHEET_ONLY — faqat list.
+     * MIXED — qoldiq ham list ham (chiqindi erkinroq qo‘llanadi).
+     */
+    public enum SourcePolicy {
+        REMNANT_FIRST,
+        SHEET_FIRST,
+        SHEET_ONLY,
+        MIXED
+    }
+
+    public static SourcePolicy sourcePolicy(String source) {
+        if (source == null || source.isBlank()) {
+            return SourcePolicy.REMNANT_FIRST;
+        }
+        return switch (source.trim().toUpperCase(Locale.ROOT)) {
+            case "SHEET" -> SourcePolicy.SHEET_ONLY;
+            case "SHEET_FIRST" -> SourcePolicy.SHEET_FIRST;
+            case "MIXED", "BOTH" -> SourcePolicy.MIXED;
+            default -> SourcePolicy.REMNANT_FIRST;
+        };
+    }
+
     /** "3 mm Ok 260*180" va "Ok 3 mm 260*160,5" bitta oila: qalinlik + so'zlar, o'lchamsiz. */
     public static String familyKey(String name, BigDecimal thickness) {
         String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
@@ -68,7 +93,8 @@ public final class CuttingPlanSolver {
             BigDecimal edgeCm,
             boolean allowRotate
     ) {
-        return plan(demands, sheets, remnants, kerfMm, edgeCm, edgeCm, allowRotate, true, Limits.none());
+        return plan(demands, sheets, remnants, kerfMm, edgeCm, edgeCm, allowRotate,
+                SourcePolicy.REMNANT_FIRST, Limits.none());
     }
 
     /**
@@ -86,13 +112,14 @@ public final class CuttingPlanSolver {
             boolean allowRotate,
             boolean fromRemnant
     ) {
-        return plan(demands, sheets, remnants, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, fromRemnant, Limits.none());
+        return plan(demands, sheets, remnants, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate,
+                fromRemnant ? SourcePolicy.REMNANT_FIRST : SourcePolicy.SHEET_ONLY, Limits.none());
     }
 
     /**
      * @param maxScrapPercent to'liq listdagi chiqindi shu foizdan oshmasin; bo'sh bo'lsa cheklov yo'q
-     * @param wasteWidthCm    yaroqsiz tasma eni, sm
-     * @param wasteHeightCm   yaroqsiz tasma bo'yi, sm. Ingichka tomoni shundan oshmasa, boshqa list yoki burilish olinadi
+     * @param wasteWidthCm    chiqindi chegarasi eni, sm — vertikal tasma qalinligi shundan oshmasin
+     * @param wasteHeightCm   chiqindi chegarasi bo'yi, sm — gorizontal tasma qalinligi shundan oshmasin
      */
     public static List<Assignment> plan(
             List<Demand> demands,
@@ -107,7 +134,26 @@ public final class CuttingPlanSolver {
             BigDecimal wasteWidthCm,
             BigDecimal wasteHeightCm
     ) {
-        return plan(demands, sheets, remnants, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, fromRemnant,
+        return plan(demands, sheets, remnants, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate,
+                fromRemnant ? SourcePolicy.REMNANT_FIRST : SourcePolicy.SHEET_ONLY,
+                new Limits(maxScrapPercent, wasteWidthCm, wasteHeightCm));
+    }
+
+    public static List<Assignment> plan(
+            List<Demand> demands,
+            List<SheetChoice> sheets,
+            List<StockRemnant> remnants,
+            BigDecimal kerfMm,
+            BigDecimal edgeWidthCm,
+            BigDecimal edgeHeightCm,
+            boolean allowRotate,
+            SourcePolicy policy,
+            BigDecimal maxScrapPercent,
+            BigDecimal wasteWidthCm,
+            BigDecimal wasteHeightCm
+    ) {
+        return plan(demands, sheets, remnants, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate,
+                policy == null ? SourcePolicy.REMNANT_FIRST : policy,
                 new Limits(maxScrapPercent, wasteWidthCm, wasteHeightCm));
     }
 
@@ -119,12 +165,13 @@ public final class CuttingPlanSolver {
             BigDecimal edgeWidthCm,
             BigDecimal edgeHeightCm,
             boolean allowRotate,
-            boolean fromRemnant,
+            SourcePolicy policy,
             Limits limits
     ) {
         if (sheets == null || sheets.isEmpty()) {
             throw new BadRequestException("Kesish uchun list o'lchami yo'q");
         }
+        SourcePolicy mode = policy == null ? SourcePolicy.REMNANT_FIRST : policy;
         Map<Long, DemandState> states = new LinkedHashMap<>();
         if (demands != null) {
             for (Demand demand : demands) {
@@ -134,7 +181,7 @@ public final class CuttingPlanSolver {
             }
         }
         List<Rect> pool = new ArrayList<>();
-        if (remnants != null) {
+        if (remnants != null && mode != SourcePolicy.SHEET_ONLY) {
             for (StockRemnant remnant : remnants) {
                 if (remnant.pieceCount() > 0 && positive(remnant.width()) && positive(remnant.height())) {
                     pool.add(new Rect(remnant.id(), remnant.goodsId(), remnant.width(), remnant.height(), remnant.pieceCount(), false, null, null));
@@ -142,17 +189,27 @@ public final class CuttingPlanSolver {
             }
         }
         List<Event> events = new ArrayList<>();
-        // Har bir o'lcham ketma-ket: avval oldingi foydali qoldiqlar, keyin yangi list.
         for (DemandState demand : states.values()) {
             int guard = 0;
             while (demand.left > 0) {
                 if (++guard > 10_000) {
                     throw new BadRequestException("Kesish rejasi juda katta");
                 }
-                if (fromRemnant && fillDemandFromPool(demand, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits)) {
-                    continue;
-                }
-                if (!openSheetFor(demand, states, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits)) {
+                boolean filled = switch (mode) {
+                    case REMNANT_FIRST, MIXED ->
+                            fillDemandFromPool(demand, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits)
+                                    || openSheetFor(demand, states, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits);
+                    case SHEET_FIRST ->
+                            // To‘liq list sig‘imigacha listdan; qolgan (yarim list) avval qoldiqdan
+                            (demand.left >= bestSheetCapacity(demand, sheets, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits)
+                                    ? openSheetFor(demand, states, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits)
+                                    : fillDemandFromPool(demand, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits)
+                                    || openSheetFor(demand, states, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits))
+                                    || fillDemandFromPool(demand, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits);
+                    case SHEET_ONLY ->
+                            openSheetFor(demand, states, sheets, pool, events, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits);
+                };
+                if (!filled) {
                     throw new BadRequestException("Bo'lak " + fmt(demand.pw) + "×" + fmt(demand.ph) + " sm tanlangan listlarga sig'maydi");
                 }
             }
@@ -180,6 +237,8 @@ public final class CuttingPlanSolver {
             return false;
         }
         Choice best = null;
+        boolean sheetWithinLimit = limits.active()
+                && hasSheetWithinLimit(sheets, demand, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits);
         for (Rect rect : pool) {
             if (rect.available < 1 || samePiece(rect.blockW, rect.blockH, demand.pw, demand.ph)) {
                 continue;
@@ -194,6 +253,10 @@ public final class CuttingPlanSolver {
             if (rect.remnantId != null
                     && oversizedArea(laid).signum() > 0
                     && hasCleanSheet(sheets, demand, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits)) {
+                continue;
+            }
+            // Chiqindi foizi chegaradan oshsa va toza list sig'sa — qoldiqni tashlab, list soni oshadi.
+            if (sheetWithinLimit && !accepts(laid, limits)) {
                 continue;
             }
             Choice choice = new Choice(rect, demand, place, demand.pw.multiply(demand.ph), rect.w.multiply(rect.h));
@@ -374,6 +437,35 @@ public final class CuttingPlanSolver {
         return sum;
     }
 
+    /** Katalogdagi biror list to'liq to'lganda chiqindi chegarasiga sig'adimi. */
+    private static boolean hasSheetWithinLimit(
+            List<SheetChoice> sheets,
+            DemandState demand,
+            BigDecimal kerfMm,
+            BigDecimal edgeWidthCm,
+            BigDecimal edgeHeightCm,
+            boolean allowRotate,
+            Limits limits
+    ) {
+        if (sheets == null) {
+            return false;
+        }
+        for (SheetChoice sheet : sheets) {
+            if (!positive(sheet.width()) || !positive(sheet.height())) {
+                continue;
+            }
+            int per = perSheet(sheet.width(), sheet.height(), demand, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits);
+            if (per < 1) {
+                continue;
+            }
+            CuttingResultResponse full = cut(sheet.width(), sheet.height(), demand, per, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits);
+            if (accepts(full, limits)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean hasCleanSheet(
             List<SheetChoice> sheets,
             DemandState demand,
@@ -401,6 +493,23 @@ public final class CuttingPlanSolver {
             }
         }
         return false;
+    }
+
+    /** Eng sig‘imli listdagi dona — shundan kam qolsa SHEET_FIRST qoldiqni sinaydi. */
+    private static int bestSheetCapacity(
+            DemandState demand,
+            List<SheetChoice> sheets,
+            BigDecimal kerfMm,
+            BigDecimal edgeWidthCm,
+            BigDecimal edgeHeightCm,
+            boolean allowRotate,
+            Limits limits
+    ) {
+        int best = 0;
+        for (SheetChoice sheet : sheets) {
+            best = Math.max(best, perSheet(sheet.width(), sheet.height(), demand, kerfMm, edgeWidthCm, edgeHeightCm, allowRotate, limits));
+        }
+        return Math.max(best, 1);
     }
 
     private static int perSheet(

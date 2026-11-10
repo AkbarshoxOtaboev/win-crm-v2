@@ -18,12 +18,28 @@
           <label class="lbl min-w-0 flex-[1.4]">
             {{ t('common.supplier') }}
             <SearchableSelect
-              v-model="form.supplierId"
+              :model-value="form.supplierId"
               :options="supplierOptions"
               :placeholder="t('warehouseOrders.selectSupplier')"
               :search-placeholder="t('warehouseOrders.searchByName')"
-              :disabled="headerLocked"
-            />
+              :disabled="isTransferred || saving"
+              @update:model-value="onSupplierChange"
+            >
+              <template #action>
+                <span
+                  class="product-add"
+                  role="button"
+                  tabindex="0"
+                  :title="t('suppliers.newTitle')"
+                  :aria-label="t('suppliers.newTitle')"
+                  @click="openSupplierCreate"
+                  @keydown.enter.prevent="openSupplierCreate"
+                  @keydown.space.prevent="openSupplierCreate"
+                >
+                  <Plus class="product-add-icon" />
+                </span>
+              </template>
+            </SearchableSelect>
           </label>
 
           <label class="lbl min-w-0 flex-1">
@@ -115,7 +131,22 @@
                 :options="goodsOptions"
                 :placeholder="t('warehouseOrders.selectGoods')"
                 :search-placeholder="t('warehouseOrders.searchGoods')"
-              />
+              >
+                <template #action>
+                  <span
+                    class="product-add"
+                    role="button"
+                    tabindex="0"
+                    :title="t('goods.createGoods')"
+                    :aria-label="t('goods.createGoods')"
+                    @click="goNewGoods"
+                    @keydown.enter.prevent="goNewGoods"
+                    @keydown.space.prevent="goNewGoods"
+                  >
+                    <Plus class="product-add-icon" />
+                  </span>
+                </template>
+              </SearchableSelect>
               <span v-if="selectedGoods" class="unit-hint">
                 {{ t('warehouseOrders.unitLabel') }}: <b>{{ selectedUnit || '—' }}</b>
               </span>
@@ -125,11 +156,11 @@
           <template v-if="isWindowGoods">
             <label class="lbl col-sm">
               <span class="lbl-text">{{ t('warehouseOrders.widthCm') }}</span>
-              <input v-model.number="itemForm.width" type="number" min="0.1" step="0.1" class="field" />
+              <input v-model.number="itemForm.width" type="number" min="1" step="1" class="field" />
             </label>
             <label class="lbl col-sm">
               <span class="lbl-text">{{ t('warehouseOrders.heightCm') }}</span>
-              <input v-model.number="itemForm.height" type="number" min="0.1" step="0.1" class="field" />
+              <input v-model.number="itemForm.height" type="number" min="1" step="1" class="field" />
             </label>
           </template>
 
@@ -453,18 +484,25 @@
         </button>
       </div>
     </div>
+
+    <SupplierFormModal
+      v-model:open="supplierModal"
+      :peers="suppliers"
+      @saved="onSupplierCreated"
+    />
   </AdminLayout>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ChevronRight } from 'lucide-vue-next'
+import { ChevronRight, Plus } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import Swal from 'sweetalert2'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import SearchableSelect from '@/components/crm/SearchableSelect.vue'
+import SupplierFormModal from '@/components/crm/SupplierFormModal.vue'
 import {
   createWarehouseOrder,
   createWarehouseOrderItem,
@@ -490,6 +528,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const warehouses = ref<Warehouse[]>([])
 const suppliers = ref<Supplier[]>([])
+const supplierModal = ref(false)
 const goods = ref<Goods[]>([])
 const items = ref<WarehouseOrderItem[]>([])
 const selectedItemIds = ref<number[]>([])
@@ -570,6 +609,39 @@ watch(
   },
   { immediate: true },
 )
+
+function openSupplierCreate() {
+  if (isTransferred.value || saving.value) return
+  supplierModal.value = true
+}
+
+async function onSupplierCreated(created: Supplier) {
+  const list = await fetchSuppliers(0, 500)
+  suppliers.value = list.data?.content || []
+  if (created?.id) await onSupplierChange(created.id)
+}
+
+async function onSupplierChange(nextId: number) {
+  const previousId = form.supplierId
+  if (!(nextId > 0) || nextId === previousId || isTransferred.value) return
+  form.supplierId = nextId
+  if (!orderId.value) return
+  error.value = null
+  saving.value = true
+  try {
+    await updateWarehouseOrder(orderId.value, buildOrderPayload())
+    const stale = items.value.filter((it) => Number(it.supplierId || 0) !== nextId)
+    for (const it of stale) {
+      await updateWarehouseOrderItem(it.id, itemToPayload(it))
+    }
+    if (stale.length) await reloadItems()
+  } catch (e) {
+    form.supplierId = previousId
+    error.value = formatApiError(e)
+  } finally {
+    saving.value = false
+  }
+}
 
 function onRateInput(e: Event) {
   const el = e.target as HTMLInputElement
@@ -672,6 +744,83 @@ const sellingText = ref('')
 const cashSumText = ref('')
 const cashSum = ref(0)
 const showCashFields = ref(false)
+
+const DRAFT_KEY = 'woc-goods-return-draft'
+
+function saveDraft() {
+  sessionStorage.setItem(
+    DRAFT_KEY,
+    JSON.stringify({
+      path: route.fullPath,
+      form: { ...form },
+      itemForm: { ...itemForm },
+      orderId: orderId.value,
+      orderStatus: orderStatus.value,
+      manualRate: manualRate.value,
+      savedRate: savedRate.value,
+      showCashFields: showCashFields.value,
+      priceCostText: priceCostText.value,
+      sellingText: sellingText.value,
+      cashSumText: cashSumText.value,
+    }),
+  )
+}
+
+function restoreDraft() {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY)
+    if (!raw) return null
+    sessionStorage.removeItem(DRAFT_KEY)
+    const draft = JSON.parse(raw) as {
+      path?: string
+      form?: Partial<typeof form>
+      itemForm?: Partial<typeof itemForm>
+      orderId?: number | null
+      orderStatus?: string | null
+      manualRate?: number | null
+      savedRate?: typeof savedRate.value
+      showCashFields?: boolean
+      priceCostText?: string
+      sellingText?: string
+      cashSumText?: string
+    }
+    if (draft.path && draft.path.split('?')[0] !== route.path) return null
+    if (draft.form) Object.assign(form, draft.form)
+    if (draft.itemForm) Object.assign(itemForm, draft.itemForm)
+    if (draft.orderId != null) orderId.value = draft.orderId
+    if (draft.orderStatus != null) orderStatus.value = draft.orderStatus
+    if (draft.manualRate !== undefined) manualRate.value = draft.manualRate
+    if (draft.savedRate !== undefined) savedRate.value = draft.savedRate
+    if (draft.showCashFields != null) showCashFields.value = draft.showCashFields
+    if (draft.priceCostText != null) priceCostText.value = draft.priceCostText
+    if (draft.sellingText != null) sellingText.value = draft.sellingText
+    if (draft.cashSumText != null) cashSumText.value = draft.cashSumText
+    return draft
+  } catch {
+    sessionStorage.removeItem(DRAFT_KEY)
+    return null
+  }
+}
+
+function goNewGoods() {
+  saveDraft()
+  void router.push({
+    path: '/goods',
+    query: { create: '1', return: route.fullPath },
+  })
+}
+
+async function applySelectedGoodsFromQuery() {
+  const selectedId = Number(route.query.selectGoods)
+  if (!Number.isFinite(selectedId) || selectedId <= 0) return
+  if (!goods.value.some((g) => g.id === selectedId)) {
+    goods.value = (await fetchGoods()).data || goods.value
+  }
+  itemForm.goodsId = selectedId
+  const nextQuery = { ...route.query }
+  delete nextQuery.selectGoods
+  void router.replace({ path: route.path, query: nextQuery })
+}
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 
@@ -1224,7 +1373,12 @@ async function onSave() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  restoreDraft()
+  await load()
+  if (orderId.value) await reloadItems()
+  await applySelectedGoodsFromQuery()
+})
 </script>
 
 <style scoped>
@@ -1272,6 +1426,23 @@ onMounted(load)
 .product-line { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
 .product-line > :deep(.relative) { flex: 1 1 auto; width: auto; min-width: 0; }
 .product-col :deep(.field-btn) { height: 2.5rem; }
+.product-add {
+  display: inline-flex;
+  height: 1.25rem;
+  width: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 0;
+  background: #eff4ff;
+  color: #465fff;
+  cursor: pointer;
+  user-select: none;
+}
+.product-add-icon { width: 0.85rem; height: 0.85rem; stroke-width: 2.5; }
+.product-add:hover { background: #465fff; color: #fff; }
+.dark .product-add { background: rgba(70, 95, 255, 0.18); color: #8098ff; }
+.dark .product-add:hover { background: #465fff; color: #fff; }
 .form-row input[type='number'] { appearance: textfield; -moz-appearance: textfield; }
 .form-row input[type='number']::-webkit-inner-spin-button,
 .form-row input[type='number']::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }

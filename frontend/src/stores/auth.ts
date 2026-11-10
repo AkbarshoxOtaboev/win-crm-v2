@@ -104,6 +104,14 @@ export const useAuthStore = defineStore('auth', () => {
     () => !canAccessSettings.value && roles.value.includes('DIRECTOR'),
   )
 
+  const canOverridePackagePrice = computed(
+    () => superAdmin.value || roles.value.includes('SUPER_ADMIN') || roles.value.includes('DIRECTOR'),
+  )
+
+  const canManageTariffs = computed(
+    () => canOverridePackagePrice.value || roles.value.includes('ADMIN'),
+  )
+
   function hasRole(name: string) {
     return roles.value.includes(name)
   }
@@ -226,6 +234,8 @@ export const useAuthStore = defineStore('auth', () => {
     canApproveTransportSalary,
     canAccessSettings,
     canManageEmployees,
+    canOverridePackagePrice,
+    canManageTariffs,
     hasRole,
     can,
     login,

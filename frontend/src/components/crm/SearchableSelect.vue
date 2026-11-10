@@ -14,13 +14,18 @@
       >
         {{ selectedLabel || placeholder || t('shared.selectPlaceholder') }}
       </span>
-      <svg class="h-4 w-4 shrink-0 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
-        <path
-          fill-rule="evenodd"
-          d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-          clip-rule="evenodd"
-        />
-      </svg>
+      <span class="field-trailing">
+        <svg class="h-4 w-4 shrink-0 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
+          <path
+            fill-rule="evenodd"
+            d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+            clip-rule="evenodd"
+          />
+        </svg>
+        <span v-if="$slots.action" class="field-action" @click.stop>
+          <slot name="action" />
+        </span>
+      </span>
     </button>
 
     <Teleport to="body" :disabled="!floating">
@@ -28,9 +33,12 @@
       <input
         ref="searchInput"
         v-model="query"
-        type="search"
+        type="text"
         class="search"
+        autocomplete="off"
         :placeholder="searchPlaceholder || t('shared.searchPlaceholder')"
+        @mousedown.stop
+        @click.stop
         @keydown.esc.prevent="close"
         @keydown.enter.prevent="pickFirst"
       />
@@ -103,18 +111,34 @@ const selectedLabel = computed(() => {
   return found?.label || ''
 })
 
+function normSearch(s: string) {
+  return s
+    .toLowerCase()
+    .replace(/[`'’ʻʼ]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function compactSearch(s: string) {
+  return s.toLowerCase().replace(/[`'’ʻʼ]/g, '').replace(/[\s._\-]+/g, '')
+}
+
 const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
+  const q = normSearch(query.value)
   if (!q) return props.options
+  const qCompact = compactSearch(q)
   const qDigits = q.replace(/\D/g, '')
+  const qHasLetters = /[a-zа-яё]/i.test(q)
   return props.options.filter((o) => {
-    const hay = `${o.label} ${o.searchText || ''}`.toLowerCase()
+    const raw = `${o.label} ${o.searchText || ''}`
+    const hay = normSearch(raw)
     if (hay.includes(q)) return true
-    if (qDigits.length >= 2) {
-      const digits = `${o.label} ${o.searchText || ''}`.replace(/\D/g, '')
+    if (qCompact && compactSearch(raw).includes(qCompact)) return true
+    if (!qHasLetters && qDigits.length >= 1) {
+      const digits = raw.replace(/\D/g, '')
       if (digits.includes(qDigits)) return true
     }
-    return false
+    return q.split(' ').filter(Boolean).every((token) => hay.includes(token))
   })
 })
 
@@ -211,6 +235,18 @@ onMounted(() => {})
   border-color: #465fff;
   box-shadow: 0 0 0 2px rgba(70, 95, 255, 0.15);
 }
+.field-trailing {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+.field-action {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
 .field-btn.disabled,
 .field-btn:disabled {
   background: #f9fafb;
@@ -219,7 +255,7 @@ onMounted(() => {})
 }
 .dropdown.floating {
   position: fixed;
-  z-index: 100000;
+  z-index: 100050;
   margin-top: 0;
 }
 .dropdown {

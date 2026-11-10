@@ -18,6 +18,8 @@ declare module 'vue-router' {
     transport?: boolean
     /** Faqat SUPER_ADMIN / ADMIN / DIRECTOR */
     elevatedOnly?: boolean
+    /** Steklopaket tariflari: SUPER_ADMIN va DIRECTOR */
+    tariffAdmin?: boolean
   }
 }
 
@@ -64,6 +66,18 @@ const router = createRouter({
       name: 'Goods',
       component: () => import('../views/crm/GoodsView.vue'),
       meta: { title: 'Mahsulotlar', requiresAuth: true },
+    },
+    {
+      path: '/steklopaket/formulas',
+      name: 'SteklopaketFormulas',
+      component: () => import('../views/crm/SteklopaketFormulasView.vue'),
+      meta: { title: 'Steklopaket formulalari', requiresAuth: true },
+    },
+    {
+      path: '/steklopaket/tariffs',
+      name: 'SteklopaketTariffs',
+      component: () => import('../views/crm/SteklopaketTariffsView.vue'),
+      meta: { title: 'Steklopaket tariflari', requiresAuth: true, tariffAdmin: true },
     },
     {
       path: '/finished-goods',
@@ -524,6 +538,11 @@ router.beforeEach((to, _from, next) => {
   }
 
   if (auth.isAuthenticated && to.matched.some((r) => r.meta.transport) && !auth.canAccessTransport) {
+    next({ path: '/' })
+    return
+  }
+
+  if (auth.isAuthenticated && to.matched.some((r) => r.meta.tariffAdmin) && !auth.canManageTariffs) {
     next({ path: '/' })
     return
   }

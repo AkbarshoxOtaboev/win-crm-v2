@@ -1,22 +1,38 @@
 <template>
   <header
-    class="sticky top-0 flex w-full bg-white border-gray-200 z-99999 dark:border-gray-800 dark:bg-gray-900 xl:border-b"
+    class="sticky top-0 flex w-full bg-white border-gray-200 z-[100000] dark:border-gray-800 dark:bg-gray-900 xl:border-b"
   >
     <div class="flex flex-col items-center justify-between grow xl:flex-row xl:px-6">
       <div
-        class="flex items-center justify-between w-full gap-2 px-3 py-3 border-b border-gray-200 dark:border-gray-800 sm:gap-4 xl:justify-normal xl:border-b-0 xl:px-0 lg:py-4"
+        class="relative flex items-center justify-between w-full gap-2 px-3 py-3 border-b border-gray-200 dark:border-gray-800 sm:gap-4 xl:justify-normal xl:border-b-0 xl:px-0 lg:py-4"
       >
+        <span class="relative h-10 w-10 shrink-0">
         <button
-          @click="handleToggle"
-          class="flex items-center justify-center w-10 h-10 text-gray-500 border-gray-200 rounded-lg z-99999 dark:border-gray-800 dark:text-gray-400 lg:border cursor-pointer"
-          :class="[
-            isMobileOpen
-              ? 'lg:bg-transparent dark:lg:bg-transparent bg-gray-100 dark:bg-gray-800'
-              : '',
-          ]"
+          type="button"
+          @click="togglePin"
+          class="flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 text-gray-500 dark:border-gray-800 dark:text-gray-400 cursor-pointer"
+          :class="isPinned ? 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-white' : ''"
+          :aria-pressed="isPinned"
+          :title="isPinned ? 'Bo‘shatish' : 'Mahkamlash'"
         >
           <svg
-            v-if="isMobileOpen"
+            v-if="isPinned"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M8 3.75h8M9.25 3.75v4.1L6.5 11.2A1.5 1.5 0 0 0 7.7 13.5h8.6a1.5 1.5 0 0 0 1.2-2.3L14.75 7.85v-4.1M12 13.5v6.75"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <svg
+            v-else-if="isMobileOpen"
             class="fill-current"
             width="24"
             height="24"
@@ -47,6 +63,16 @@
             />
           </svg>
         </button>
+        <button
+          type="button"
+          aria-hidden="true"
+          tabindex="-1"
+          @click="togglePin"
+          @mouseenter="revealSidebar"
+          @mouseleave="scheduleSidebarClose"
+          class="absolute inset-0 z-10 cursor-pointer opacity-0 [@media(hover:hover)]:block"
+        ></button>
+        </span>
         <HeaderLogo />
         <button
           @click="toggleApplicationMenu"
@@ -95,15 +121,7 @@ import HeaderQuickActions from './header/HeaderQuickActions.vue'
 import FxRatesWidget from './header/FxRatesWidget.vue'
 import UserMenu from './header/UserMenu.vue'
 
-const { toggleSidebar, toggleMobileSidebar, isMobileOpen } = useSidebar()
-
-const handleToggle = () => {
-  if (window.innerWidth >= 1280) {
-    toggleSidebar()
-  } else {
-    toggleMobileSidebar()
-  }
-}
+const { isMobileOpen, isPinned, togglePin, revealSidebar, scheduleSidebarClose } = useSidebar()
 
 const isApplicationMenuOpen = ref(false)
 

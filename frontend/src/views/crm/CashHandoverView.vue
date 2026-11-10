@@ -13,7 +13,7 @@
         </div>
         <label class="lbl-block w-44">
           {{ t('cashHandover.day') }}
-          <input v-model="day" type="date" class="field" :max="todayLocal" @change="loadSummary" />
+          <DateField v-model="day" class="field" :max="todayLocal" @change="loadSummary" />
         </label>
       </div>
 
@@ -89,11 +89,11 @@
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label class="lbl-block">
           {{ t('common.from') }}
-          <input v-model="fromDate" type="date" class="field" @change="loadList" />
+          <DateField v-model="fromDate" class="field" @change="loadList" />
         </label>
         <label class="lbl-block">
           {{ t('common.to') }}
-          <input v-model="toDate" type="date" class="field" @change="loadList" />
+          <DateField v-model="toDate" class="field" @change="loadList" />
         </label>
         <label class="lbl-block">
           {{ t('common.status') }}
@@ -201,6 +201,7 @@
 </template>
 
 <script setup lang="ts">
+import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Swal from 'sweetalert2'

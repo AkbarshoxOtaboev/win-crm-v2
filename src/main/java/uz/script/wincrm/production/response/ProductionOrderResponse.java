@@ -70,6 +70,14 @@ public class ProductionOrderResponse {
         private BigDecimal cutKerfMm;
         /** Bo'lakni 90° burish mumkinmi; null - mumkin. */
         private Boolean cutAllowRotate;
+        /** Steklo paket qavati. Null — oddiy kesish. */
+        private Integer glassLayers;
+        /** Formula, masalan 4–16–4 · 24 mm. */
+        private String formula;
+        /** Kesiladigan varaqlar: steklo paketda dona × qavat. */
+        private BigDecimal cutSheets;
+        /** Paket metri. Kesish metri emas. */
+        private BigDecimal packageMeters;
     }
 
     @Getter

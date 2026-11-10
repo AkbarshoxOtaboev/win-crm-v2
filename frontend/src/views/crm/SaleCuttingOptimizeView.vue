@@ -79,8 +79,11 @@
       :sheet-options="editor.sheetOptions"
       :min-remnant-width-cm="Number(edgeWidthCm) || 0"
       :min-remnant-height-cm="Number(edgeHeightCm) || 0"
+      :max-scrap-percent="maxScrapPercent"
+      :waste-width-cm="wasteWidthCm"
+      :waste-height-cm="wasteHeightCm"
       :plan-revision="editor.planRevision"
-      @saved="(v) => (manual = v)"
+      @saved="onManualSaved"
       @close="editor = null"
       @replan="onReplan"
     />
@@ -183,21 +186,21 @@
     </div>
 
     <button
-      v-if="rows.length && !locked"
+      v-if="rows.length && showConfirm"
       type="button"
       class="btn"
-      :disabled="saving || !complete"
+      :disabled="saving || (!locked && !complete)"
       @click="onSave"
     >
       {{ t('cuttingOptimize.confirm') }}
     </button>
-    <p v-if="locked" class="text-sm text-emerald-600">{{ t('cuttingOptimize.saved') }}</p>
+    <p v-if="locked && !showConfirm" class="text-sm text-emerald-600">{{ t('cuttingOptimize.saved') }}</p>
   </AdminLayout>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
@@ -263,11 +266,14 @@ interface Row {
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const orderId = Number(route.params.id)
 const plan = ref<OptimizePlan | null>(null)
 const rows = ref<Row[]>([])
 const remnants = ref<OptimizeRemnant[]>([])
 const locked = ref(false)
+/** Allaqachon saqlangan bo‘lsa yashirin; faqat qo‘lda tahrir o‘zgargach yana chiqadi. */
+const showConfirm = ref(true)
 const saving = ref(false)
 const error = ref<string | null>(null)
 const kerfMm = ref(0)
@@ -347,11 +353,14 @@ function applyPlan(data: OptimizePlan | null) {
   plan.value = data
   remnants.value = data?.remnants || []
   locked.value = Boolean(data?.optimized)
+  showConfirm.value = !locked.value
   if (data?.kerfMm != null) kerfMm.value = Number(data.kerfMm)
   edgeWidthCm.value = Number(data?.minRemnantWidthCm ?? data?.minRemnantCm ?? edgeWidthCm.value)
   edgeHeightCm.value = Number(data?.minRemnantHeightCm ?? data?.minRemnantCm ?? edgeHeightCm.value)
-  if (data?.source === 'SHEET' || data?.source === 'REMNANT') {
-    cutSource.value = data.source === 'SHEET' ? 'sheet' : 'remnant'
+  if (data?.source === 'SHEET' || data?.source === 'SHEET_FIRST') {
+    cutSource.value = 'sheet'
+  } else if (data?.source === 'REMNANT' || data?.source === 'MIXED') {
+    cutSource.value = 'remnant'
   }
   rows.value = (data?.lines || []).map((line) => {
     const candidates = line.candidates?.length
@@ -717,12 +726,20 @@ function openEditor() {
   const expected = new Map<number, number>()
   const allowedGoods: Record<number, number[]> = {}
   const sheetOptions: EditorSheetOption[] = []
+  const pushSheet = (goodsId: number, name: string, width?: number, height?: number) => {
+    const w = num(width)
+    const h = num(height)
+    if (!goodsId || !w || !h || sheetOptions.some((o) => o.goodsId === goodsId)) return
+    sheetOptions.push({ goodsId, name: name || String(goodsId), w, h })
+  }
   for (const row of rows.value) {
     expected.set(row.itemId, row.count)
     allowedGoods[row.itemId] = row.candidates.map((c) => c.goodsId)
     for (const c of row.candidates) {
-      if (!c.width || !c.height || sheetOptions.some((o) => o.goodsId === c.goodsId)) continue
-      sheetOptions.push({ goodsId: c.goodsId, name: c.goodsName || String(c.goodsId), w: num(c.width), h: num(c.height) })
+      pushSheet(c.goodsId, c.goodsName || '', c.width, c.height)
+    }
+    for (const use of row.sheets) {
+      pushSheet(use.goodsId, use.name || '', use.width, use.height)
     }
   }
   const plan = planLayout.value ?? buildBoards(editorSources.value.list, Number(kerfMm.value || 0) / 10)
@@ -741,6 +758,10 @@ let replanSeq = 0
 
 function waitForPlan() {
   return new Promise<void>((resolve, reject) => {
+    if (editorSources.value.ready) {
+      resolve()
+      return
+    }
     const timer = window.setTimeout(() => {
       stop()
       reject(new Error('timeout'))
@@ -754,11 +775,33 @@ function waitForPlan() {
   })
 }
 
-async function onReplan(payload: { maxScrapPercent: number; wasteWidthCm: number | null; wasteHeightCm: number | null }) {
+async function onReplan(payload: {
+  maxScrapPercent: number
+  wasteWidthCm: number | null
+  wasteHeightCm: number | null
+  source?: 'REMNANT' | 'SHEET' | 'SHEET_FIRST' | 'MIXED'
+  allowRotate?: boolean
+  planVariant?: number
+  clearWaste?: boolean
+}) {
   const seq = ++replanSeq
   maxScrapPercent.value = payload.maxScrapPercent
   wasteWidthCm.value = payload.wasteWidthCm
   wasteHeightCm.value = payload.wasteHeightCm
+  if (payload.source === 'SHEET' || payload.source === 'SHEET_FIRST') {
+    cutSource.value = 'sheet'
+  } else if (payload.source === 'REMNANT' || payload.source === 'MIXED') {
+    cutSource.value = 'remnant'
+  }
+  const suggestSource =
+    payload.source === 'SHEET' ||
+    payload.source === 'SHEET_FIRST' ||
+    payload.source === 'MIXED' ||
+    payload.source === 'REMNANT'
+      ? payload.source
+      : cutSource.value === 'sheet'
+        ? 'SHEET'
+        : 'REMNANT'
   if (!locked.value) {
     try {
       const res = await suggestCuttingOptimize(orderId, {
@@ -766,13 +809,14 @@ async function onReplan(payload: { maxScrapPercent: number; wasteWidthCm: number
         minRemnantCm: Number(edgeWidthCm.value) || 0,
         minRemnantWidthCm: Number(edgeWidthCm.value) || 0,
         minRemnantHeightCm: Number(edgeHeightCm.value) || 0,
-        source: cutSource.value === 'sheet' ? 'SHEET' : 'REMNANT',
-        allowRotate: true,
+        source: suggestSource,
+        allowRotate: payload.allowRotate !== false,
         maxScrapPercent: payload.maxScrapPercent,
         wasteWidthCm: payload.wasteWidthCm ?? undefined,
         wasteHeightCm: payload.wasteHeightCm ?? undefined,
       })
       if (seq !== replanSeq) return
+      layouts.value = new Map()
       applyPlan(res.data || null)
       absorbArmed.value = false
     } catch (e) {
@@ -834,8 +878,22 @@ async function load() {
   loadManual()
 }
 
+function onManualSaved(v: ManualLayout) {
+  const prev = manual.value?.layout ?? null
+  manual.value = v
+  if ((v.layout ?? null) !== prev) {
+    showConfirm.value = true
+  }
+}
+
 async function onSave() {
-  if (!complete.value || saving.value) return
+  if (saving.value || !showConfirm.value) return
+  if (locked.value) {
+    showConfirm.value = false
+    await router.push(`/sales/${orderId}`)
+    return
+  }
+  if (!complete.value) return
   saving.value = true
   error.value = null
   try {
@@ -863,7 +921,9 @@ async function onSave() {
           })),
       })),
     })
-    await load()
+    showConfirm.value = false
+    locked.value = true
+    await router.push(`/sales/${orderId}`)
   } catch (e) {
     error.value = formatApiError(e)
   } finally {
