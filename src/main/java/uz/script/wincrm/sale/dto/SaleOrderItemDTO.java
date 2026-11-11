@@ -14,6 +14,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Setter
@@ -104,6 +105,9 @@ public class SaleOrderItemDTO {
 
     @Schema(description = "Oyna kesish summasi qo'lda yozilganda")
     private BigDecimal glassAmount;
+
+    @Schema(description = "Har bir oyna qatlamining kv narxi, formula tartibida. Berilsa glassAmount shundan hisoblanadi")
+    private List<BigDecimal> glassLayerPrices;
 
     @Schema(description = "Metr narxi o'zgarganda sabab")
     private String priceNote;

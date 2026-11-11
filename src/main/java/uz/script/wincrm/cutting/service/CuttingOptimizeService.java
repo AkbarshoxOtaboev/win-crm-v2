@@ -1137,17 +1137,23 @@ public class CuttingOptimizeService {
             List<SteklopaketFormulaLayer> glasses = formulaGlassLayers(item);
             if (glasses.size() > 1) {
                 int qty = wholePieces(item.getCount());
-                for (SteklopaketFormulaLayer layer : glasses) {
+                for (int i = 0; i < glasses.size(); i++) {
+                    SteklopaketFormulaLayer layer = glasses.get(i);
                     if (layer.getProduct() == null) {
                         throw new BadRequestException("Oyna qatlami mahsuloti yo'q");
                     }
-                    lines.add(new CutLine(-layer.getId(), item, layer.getProduct(), qty));
+                    lines.add(new CutLine(layerLineId(item, i), item, layer.getProduct(), qty));
                 }
             } else {
                 lines.add(new CutLine(item.getId(), item, item.getGoods(), pieces(item)));
             }
         }
         return lines;
+    }
+
+    /** Bir formula bir nechta paketda bo'lishi mumkin: id paket va qatlam tartibidan, manfiy — oddiy qator id siga to'qnashmaydi. */
+    private static long layerLineId(SaleOrderItem item, int layerIndex) {
+        return -(item.getId() * 100 + layerIndex + 1);
     }
 
     private List<SteklopaketFormulaLayer> formulaGlassLayers(SaleOrderItem item) {

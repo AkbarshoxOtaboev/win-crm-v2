@@ -77,6 +77,7 @@
       :expected="editor.expected"
       :allowed-goods="editor.allowedGoods"
       :sheet-options="editor.sheetOptions"
+      :kerf-mm="Number(kerfMm) || 0"
       :min-remnant-width-cm="Number(edgeWidthCm) || 0"
       :min-remnant-height-cm="Number(edgeHeightCm) || 0"
       :max-scrap-percent="maxScrapPercent"
@@ -108,6 +109,8 @@
       />
       <p v-else class="text-sm text-gray-400">{{ t('cutEditor.notReady') }}</p>
     </div>
+
+    <LinearCutPanel :order-id="orderId" />
 
     <div class="calc-previews" aria-hidden="true">
     <div v-for="row in rows" :key="row.itemId">
@@ -207,6 +210,7 @@ import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import CuttingPreview from '@/components/crm/CuttingPreview.vue'
 import ManualCutEditor from '@/components/crm/ManualCutEditor.vue'
 import CutBoardsView from '@/components/crm/CutBoardsView.vue'
+import LinearCutPanel from '@/components/crm/LinearCutPanel.vue'
 import {
   buildBoards,
   freeRects,

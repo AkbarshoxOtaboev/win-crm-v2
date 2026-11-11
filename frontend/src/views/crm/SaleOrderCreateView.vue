@@ -954,6 +954,8 @@ interface DraftItem {
   /** Har bir oyna qatlamining o‘z sotish narxi. Bitta qatlam o‘zgasa, qolgani turadi. */
   glassLayerPrices?: number[] | null
   assemblyAmount?: number | null
+  /** Serverda hisoblanadi; qator summasiga kiradi. */
+  shatlankaAmount?: number | null
   weightKg?: number | null
   priceNote?: string | null
 }
@@ -1738,7 +1740,7 @@ function rowMeters(row: { width: number | null; height: number | null; pieces: n
 }
 
 function rowAmount(row: DraftItem) {
-  if (row.formulaId) return Number(row.glassAmount || 0) + Number(row.assemblyAmount || 0)
+  if (row.formulaId) return Number(row.glassAmount || 0) + Number(row.assemblyAmount || 0) + Number(row.shatlankaAmount || 0)
   return glassLineAmount(row.count, row.priceSelling)
 }
 
@@ -2108,7 +2110,7 @@ function applyGlassKvmOverride(row: DraftItem) {
     const glass = Math.round(layers.reduce((sum, price) => sum + area * Number(price || 0), 0) * 100) / 100
     row.glassAmount = glass
     const pieces = packagePieceCount(row)
-    if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0)) / pieces
+    if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0) + Number(row.shatlankaAmount || 0)) / pieces
     return
   }
   const price = Number(row.glassKvmOverride || 0)
@@ -2118,7 +2120,7 @@ function applyGlassKvmOverride(row: DraftItem) {
   const glass = Math.round(area * price * 100) / 100
   row.glassAmount = glass
   const pieces = packagePieceCount(row)
-  if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0)) / pieces
+  if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0) + Number(row.shatlankaAmount || 0)) / pieces
 }
 
 function applyQuote(row: DraftItem, quote: StekloQuote) {
@@ -2137,7 +2139,7 @@ function applyQuote(row: DraftItem, quote: StekloQuote) {
   row.glassAmount = Number(quote.glassAmount)
   row.assemblyAmount = Number(quote.assemblyAmount)
   row.weightKg = Number(quote.weightKg)
-  row.priceSelling = Number(quote.unitPrice)
+  row.priceSelling = Number(quote.unitPrice) + (row.pieces > 0 ? Number(row.shatlankaAmount || 0) / row.pieces : 0)
   row.priceCost = Number(quote.unitCost)
   row.priceNote = quote.priceNote || null
   row.glassLayers = null
@@ -2467,7 +2469,7 @@ function onRowGlassPrice(key: number, glassIndex: number, e: Event) {
   const glass = Math.round(prices.reduce((sum, price) => sum + area * price, 0) * 100) / 100
   const pieces = packagePieceCount(row)
   row.glassAmount = glass
-  if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0)) / pieces
+  if (pieces > 0) row.priceSelling = (glass + Number(row.assemblyAmount || 0) + Number(row.shatlankaAmount || 0)) / pieces
   syncPackageTotal(before)
 }
 
@@ -2627,6 +2629,7 @@ function copySelectedItems() {
       glassKvmOverride: row.glassKvmOverride ?? null,
       glassLayerPrices: row.glassLayerPrices ? [...row.glassLayerPrices] : null,
       assemblyAmount: row.assemblyAmount ?? null,
+      shatlankaAmount: row.shatlankaAmount ?? null,
       weightKg: row.weightKg ?? null,
       priceNote: row.priceNote ?? null,
     })
@@ -2684,7 +2687,9 @@ function toDraft(it: SaleOrderItem): DraftItem {
     packageMeters: it.packageMeters ?? null,
     meterPrice: it.meterPrice ?? null,
     glassAmount: it.glassAmount ?? null,
+    glassLayerPrices: it.glassLayerPrices?.length ? it.glassLayerPrices.map(Number) : null,
     assemblyAmount: it.assemblyAmount ?? null,
+    shatlankaAmount: it.shatlankaAmount != null ? Number(it.shatlankaAmount) : null,
     weightKg: it.weightKg != null ? Number(it.weightKg) : null,
     priceNote: it.priceNote ?? null,
   }
@@ -2744,6 +2749,9 @@ function itemPayload(d: DraftItem): SaleOrderInitialItem {
     sealantDepthMm: d.formulaId || !isGlassPackage(d.glassLayers) ? undefined : Number(d.sealantDepthMm || DEFAULT_SEALANT_MM),
     formulaId: d.formulaId || undefined,
     glassAmount: d.formulaId ? Number(d.glassAmount || 0) : undefined,
+    glassLayerPrices: d.formulaId && (d.glassLayerPrices?.length || Number(d.glassKvmOverride) > 0)
+      ? glassLayerPricesOf(d)
+      : undefined,
     meterPrice: d.formulaId && d.priceNote ? Number(d.meterPrice || 0) : undefined,
     priceNote: d.formulaId && d.priceNote ? d.priceNote : undefined,
   }

@@ -34,6 +34,7 @@ public class GoodsMapper {
                 .height(dto.getType() == Type.WINDOW ? dto.getHeight() : null)
                 .thickness(dto.getType() == Type.WINDOW ? dto.getThickness() : null)
                 .weightPerSqm(dto.getType() == Type.WINDOW ? dto.getWeightPerSqm() : null)
+                .lengthMm(dto.getType() == Type.WINDOW ? null : dto.getLengthMm())
                 .photo(photoPath)
                 .status(Status.ACTIVE)
                 .build();
@@ -66,7 +67,9 @@ public class GoodsMapper {
             goods.setHeight(dto.getHeight());
             goods.setThickness(dto.getThickness());
             goods.setWeightPerSqm(dto.getWeightPerSqm());
+            goods.setLengthMm(null);
         } else {
+            goods.setLengthMm(dto.getLengthMm());
             goods.setMinPieceQuantity(null);
             goods.setWidth(null);
             goods.setHeight(null);
@@ -101,6 +104,7 @@ public class GoodsMapper {
                 .height(goods.getHeight())
                 .thickness(goods.getThickness())
                 .weightPerSqm(goods.getWeightPerSqm())
+                .lengthMm(goods.getLengthMm())
                 .photo(goods.getPhoto())
                 .status(goods.getStatus())
                 .createdAt(goods.getCreatedAt())

@@ -32,6 +32,8 @@ public class SteklopaketController {
 
     private final SteklopaketAdminService admin;
     private final SteklopaketPricingService pricing;
+    private final SteklopaketMaterialService materials;
+    private final ShatlankaService shatlanka;
 
     @GetMapping("/catalog")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','DIRECTOR') or hasAnyAuthority('GOODS_VIEW','SALE_ORDER_CREATE','SALE_ORDER_EDIT','SALE_ORDER_VIEW')")
@@ -77,7 +79,10 @@ public class SteklopaketController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','DIRECTOR')")
     public ResponseEntity<?> saveTariffs(@RequestBody TariffSaveRequest request) {
         admin.saveTariffs(tariffInputs(request), chitaInputs(request),
-                request.getGlassChargedSeparately(), request.getSealantGoodsId());
+                request.getGlassChargedSeparately(), request.getSealantGoodsId(), request.getDesiccantGoodsId(),
+                new SteklopaketAdminService.ShatlankaInput(request.getCrossGoodsId(), request.getTeeGoodsId(),
+                        request.getEndGoodsId(), request.getScrewGoodsId(), request.getScrewsPerEnd(),
+                        request.getShatlankaDeductMm()));
         return ResponseEntity.ok(RestApiResponse.builder().message("Saqlandi").data(catalogBody()).build());
     }
 
@@ -98,6 +103,31 @@ public class SteklopaketController {
                 request.getCount(), request.getCurrency(), request.getExchangeRate(), request.getWarehouseId(),
                 request.getMeterPrice(), request.getPriceNote());
         return ResponseEntity.ok(RestApiResponse.builder().message("OK").data(snapshot).build());
+    }
+
+    @PostMapping("/shatlanka/{itemId}/quote")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','DIRECTOR') or hasAnyAuthority('SALE_ORDER_CREATE','SALE_ORDER_EDIT')")
+    public ResponseEntity<?> shatlankaQuote(@PathVariable Long itemId, @RequestBody ShatlankaMath.Drawing drawing) {
+        return ResponseEntity.ok(RestApiResponse.builder().message("OK").data(shatlanka.quote(itemId, drawing)).build());
+    }
+
+    @PutMapping("/shatlanka/{itemId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','DIRECTOR') or hasAnyAuthority('SALE_ORDER_CREATE','SALE_ORDER_EDIT')")
+    public ResponseEntity<?> shatlankaSave(@PathVariable Long itemId, @RequestBody ShatlankaMath.Drawing drawing) {
+        return ResponseEntity.ok(RestApiResponse.builder().message("Saqlandi").data(shatlanka.save(itemId, drawing)).build());
+    }
+
+    @DeleteMapping("/shatlanka/{itemId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN','DIRECTOR') or hasAnyAuthority('SALE_ORDER_CREATE','SALE_ORDER_EDIT')")
+    public ResponseEntity<?> shatlankaRemove(@PathVariable Long itemId) {
+        shatlanka.save(itemId, null);
+        return ResponseEntity.ok(RestApiResponse.builder().message("O‘chirildi").build());
+    }
+
+    @GetMapping("/cost/{saleOrderId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','DIRECTOR')")
+    public ResponseEntity<?> cost(@PathVariable Long saleOrderId) {
+        return ResponseEntity.ok(RestApiResponse.builder().message("OK").data(materials.costs(saleOrderId)).build());
     }
 
     private CatalogView catalogBody() {
@@ -125,6 +155,14 @@ public class SteklopaketController {
         view.glasses = admin.glasses().stream().map(this::goodsView).toList();
         view.glassChargedSeparately = setting.isGlassChargedSeparately();
         view.sealantGoodsId = setting.getSealantGoods() != null ? setting.getSealantGoods().getId() : null;
+        view.desiccantGoodsId = setting.getDesiccantGoods() != null ? setting.getDesiccantGoods().getId() : null;
+        view.shatlankas = admin.shatlankas().stream().map(this::goodsView).toList();
+        view.crossGoodsId = setting.getCrossGoods() != null ? setting.getCrossGoods().getId() : null;
+        view.teeGoodsId = setting.getTeeGoods() != null ? setting.getTeeGoods().getId() : null;
+        view.endGoodsId = setting.getEndGoods() != null ? setting.getEndGoods().getId() : null;
+        view.screwGoodsId = setting.getScrewGoods() != null ? setting.getScrewGoods().getId() : null;
+        view.screwsPerEnd = setting.screwsPerEndOrDefault();
+        view.shatlankaDeductMm = setting.shatlankaDeductOrZero();
         view.canEditTariff = pricing.canSetPrice();
         return view;
     }
@@ -157,6 +195,7 @@ public class SteklopaketController {
         view.priceCurrency = goods.getPriceCurrency();
         view.wastePct = goods.getChitaWastePct();
         view.sealantGramsPerMeter = goods.getSealantGramsPerMeter();
+        view.desiccantGramsPerMeter = goods.getDesiccantGramsPerMeter();
         view.unit = goods.getUnitType() != null ? goods.getUnitType().getName() : null;
         return view;
     }
@@ -181,7 +220,8 @@ public class SteklopaketController {
             return List.of();
         }
         return request.getChitas().stream()
-                .map(row -> new SteklopaketAdminService.ChitaInput(row.getGoodsId(), row.getWastePct(), row.getSealantGramsPerMeter()))
+                .map(row -> new SteklopaketAdminService.ChitaInput(row.getGoodsId(), row.getWastePct(),
+                        row.getSealantGramsPerMeter(), row.getDesiccantGramsPerMeter()))
                 .toList();
     }
 
@@ -215,6 +255,13 @@ public class SteklopaketController {
         private List<ChitaRow> chitas;
         private Boolean glassChargedSeparately;
         private Long sealantGoodsId;
+        private Long desiccantGoodsId;
+        private Long crossGoodsId;
+        private Long teeGoodsId;
+        private Long endGoodsId;
+        private Long screwGoodsId;
+        private Integer screwsPerEnd;
+        private Integer shatlankaDeductMm;
     }
 
     @Getter
@@ -232,6 +279,7 @@ public class SteklopaketController {
         private Long goodsId;
         private BigDecimal wastePct;
         private BigDecimal sealantGramsPerMeter;
+        private BigDecimal desiccantGramsPerMeter;
     }
 
     @Getter
@@ -259,6 +307,14 @@ public class SteklopaketController {
         private List<GoodsView> glasses;
         private boolean glassChargedSeparately;
         private Long sealantGoodsId;
+        private Long desiccantGoodsId;
+        private List<GoodsView> shatlankas;
+        private Long crossGoodsId;
+        private Long teeGoodsId;
+        private Long endGoodsId;
+        private Long screwGoodsId;
+        private int screwsPerEnd;
+        private int shatlankaDeductMm;
         private boolean canEditTariff;
     }
 
@@ -307,6 +363,7 @@ public class SteklopaketController {
         private Currency priceCurrency;
         private BigDecimal wastePct;
         private BigDecimal sealantGramsPerMeter;
+        private BigDecimal desiccantGramsPerMeter;
         private String unit;
     }
 }

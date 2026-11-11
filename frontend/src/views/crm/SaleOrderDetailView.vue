@@ -267,20 +267,48 @@
             </div>
             <div v-if="it.formulaId && formulaLines(it).length" class="calc">
               <div v-for="(line, lineIdx) in formulaLines(it)" :key="lineIdx" class="calc-row">
-                <span class="calc-k">{{ line.name }}</span>
+                <span class="calc-k" :title="line.name">{{ line.name }}</span>
                 <span v-if="line.kind === 'GLASS'" class="calc-f">
-                  {{ formatInt(line.pieces) }} {{ t('saleOrderCreate.pieceUnit') }}
-                  · {{ formatFixed(line.area, 3) }} {{ t('saleOrderCreate.kvUnit') }}
-                  · {{ amountToText(line.price) }}
+                  {{ sizeM(it.width) }} × {{ sizeM(it.height) }} = {{ areaText((Number(it.width || 0) * Number(it.height || 0)) / 10000) }} {{ t('saleOrderCreate.kvUnit') }}
+                  × {{ formatInt(packagePieces(it)) }} {{ t('saleOrderCreate.pieceUnit') }}
+                  = {{ areaText(line.measure) }} {{ t('saleOrderCreate.kvUnit') }} × {{ layerAmt(line.price) }}
                 </span>
                 <span v-else class="calc-f">
-                  {{ formatFixed(line.meters, 2) }} {{ t('saleOrderCreate.meterUnit') }} ×
-                  {{ t('steklopaket.meterRate') }}
-                  {{ amountToText(line.price) }}
+                  2 × ({{ sizeM(it.width) }} + {{ sizeM(it.height) }}) = {{ formatFixed((2 * (Number(it.width || 0) + Number(it.height || 0))) / 100, 2) }} {{ t('saleOrderCreate.meterUnit') }}
+                  × {{ formatInt(packagePieces(it)) }} {{ t('saleOrderCreate.packageShort') }}
+                  = {{ formatFixed(line.measure, 2) }} {{ t('saleOrderCreate.meterUnit') }} × {{ layerAmt(line.price) }}
                 </span>
-                <b>{{ line.kind === 'CHITA' ? `= ${layerAmt(line.sum)}` : layerAmt(line.sum) }}</b>
+                <b>= {{ layerAmt(line.sum) }}</b>
               </div>
             </div>
+            <div v-if="it.formulaId && (it.shatlanka || canEditShatlanka)" class="calc">
+              <div v-for="(line, lineIdx) in shatlankaLines(it)" :key="lineIdx" class="calc-row">
+                <span class="calc-k" :title="line.name">{{ line.name }}</span>
+                <span class="calc-f">{{ formatFixed(line.qty, line.unit === 'm' ? 2 : 0) }} {{ line.unit }} × {{ layerAmt(line.price) }}</span>
+                <b>= {{ layerAmt(line.sum) }}</b>
+              </div>
+              <div class="calc-row">
+                <span class="calc-k">{{ t('shatlanka.button') }}</span>
+                <span class="calc-f">
+                  <button type="button" class="sh-open" @click="shatlankaItem = it">
+                    {{ it.shatlanka ? shatlankaSummary(it) : `+ ${t('shatlanka.button')}` }}
+                  </button>
+                </span>
+                <b v-if="it.shatlankaAmount">= {{ layerAmt(Number(it.shatlankaAmount)) }}</b>
+              </div>
+            </div>
+            <details v-if="costOf(it)" class="calc cost">
+              <summary class="calc-row">
+                <span class="calc-k">{{ t('saleOrderDetail.costTitle') }}</span>
+                <span class="calc-f">{{ t('saleOrderDetail.costProfit') }} {{ marginText(costOf(it)!) }}</span>
+                <b>{{ formatInt(costOf(it)!.total) }}</b>
+              </summary>
+              <div v-for="(line, lineIdx) in costOf(it)!.lines" :key="lineIdx" class="calc-row">
+                <span class="calc-k" :title="line.name">{{ line.name }}</span>
+                <span class="calc-f">{{ formatFixed(line.qty, 2) }} {{ t(`saleOrderDetail.costUnit.${line.unit}`) }} × {{ formatInt(line.unitCost) }}</span>
+                <b>= {{ formatInt(line.sum) }}</b>
+              </div>
+            </details>
           </article>
           <div class="items-foot">
             <span class="c-idx" />
@@ -290,7 +318,10 @@
               <template v-if="itemsPackageCount > 0">{{ formatInt(itemsPackageCount) }} {{ t('saleOrderCreate.packageShort') }} · </template>
               {{ formatInt(itemsGlassPieces) }} {{ t('saleOrderCreate.pieceUnit') }}
             </span>
-            <span class="c-area">{{ formatFixed(itemsPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}</span>
+            <span class="c-area">
+              <template v-if="itemsPackageCount > 0">{{ formatFixed(itemsPackageKvm, 2) }} {{ t('saleOrderCreate.kvUnit') }} · </template>
+              {{ formatFixed(itemsPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}
+            </span>
             <span class="c-sum">{{ amt(itemsTotal) }}</span>
             <span class="c-weight">{{ itemsWeight > 0 ? formatKg(itemsWeight) : '—' }}</span>
           </div>
@@ -305,19 +336,10 @@
               <span class="calc-f">{{ formatFixed(itemsPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}</span>
               <b>{{ amt(itemsPackageSum) }}</b>
             </div>
-            <div class="calc-row total">
-              <span class="calc-k">{{ t('common.total') }}</span>
-              <span class="calc-f">{{ t('saleOrderDetail.calcTotalHint') }}</span>
-              <b>{{ amt(itemsTotal) }}</b>
-            </div>
           </div>
           <div v-if="order?.deliveryType === 'DELIVERY'" class="items-extra">
             <span>{{ t('saleOrderCreate.deliveryFee') }}</span>
             <b>{{ amt(order.deliveryFee || 0) }}</b>
-          </div>
-          <div v-if="order" class="items-extra">
-            <span>{{ t('common.total') }}</span>
-            <b>{{ amt(order.totalSum) }}</b>
           </div>
         </template>
       </div>
@@ -586,6 +608,15 @@
       </table>
     </div>
 
+    <ShatlankaEditor
+      v-if="shatlankaItem"
+      :item="shatlankaItem"
+      :profiles="shatlankaProfiles"
+      :readonly="!canEditShatlanka"
+      @close="shatlankaItem = null"
+      @saved="onShatlankaSaved"
+    />
+
     <div v-if="wasteModal" class="overlay">
       <div class="modal">
         <h3 class="title mb-4">{{ t('saleOrderDetail.waste') }}</h3>
@@ -674,11 +705,20 @@ import {
   type SaleOrderWaste,
 } from '@/api/saleOrderWastes'
 import { fetchGoods, type Goods } from '@/api/goods'
-import { fetchStekloCatalog, type StekloFormula } from '@/api/steklopaket'
+import {
+  fetchStekloCatalog,
+  fetchStekloCosts,
+  type ShatlankaCalcLine,
+  type ShatlankaDrawing,
+  type StekloFormula,
+  type StekloGoods,
+  type StekloItemCost,
+} from '@/api/steklopaket'
+import ShatlankaEditor from '@/components/crm/ShatlankaEditor.vue'
 import { fetchMyDiscountLimit } from '@/api/discountRules'
 import { formatApiError } from '@/api/http'
 import { useFilialScope } from '@/composables/useFilialScope'
-import { amountToText, formatDate, formatDateOnly, formatKg, formatOrderDate, money } from '@/utils/format'
+import { formatDate, formatDateOnly, formatKg, formatOrderDate, money } from '@/utils/format'
 import { BASE_CURRENCY, currencySymbol, formatRate, moneyIn, type CurrencyCode } from '@/utils/currency'
 import { fetchCurrentRate } from '@/api/exchangeRates'
 
@@ -694,6 +734,43 @@ const tab = ref<(typeof TAB_IDS)[number]>('items')
 
 const order = ref<SaleOrder | null>(null)
 const items = ref<SaleOrderItem[]>([])
+const costs = ref<StekloItemCost[]>([])
+const shatlankaProfiles = ref<StekloGoods[]>([])
+const shatlankaItem = ref<SaleOrderItem | null>(null)
+
+function shatlankaLines(it: SaleOrderItem): ShatlankaCalcLine[] {
+  if (!it.shatlankaCalc) return []
+  try {
+    return JSON.parse(it.shatlankaCalc) as ShatlankaCalcLine[]
+  } catch {
+    return []
+  }
+}
+
+function shatlankaSummary(it: SaleOrderItem) {
+  let variants = 1
+  try {
+    variants = (JSON.parse(it.shatlanka || '{}') as ShatlankaDrawing).variants?.length || 1
+  } catch {
+    /* eski yoki buzilgan JSON */
+  }
+  return t('shatlanka.summary', { variants, meters: formatFixed(Number(it.shatlankaMeters || 0), 2) })
+}
+
+async function onShatlankaSaved() {
+  shatlankaItem.value = null
+  await load()
+}
+
+function costOf(it: SaleOrderItem) {
+  return costs.value.find((row) => row.itemId === it.id) || null
+}
+
+function marginText(cost: StekloItemCost) {
+  const profit = cost.selling - cost.total
+  const pct = cost.selling > 0 ? Math.round((profit / cost.selling) * 100) : 0
+  return `${formatInt(profit)} (${pct}%)`
+}
 const discounts = ref<SaleOrderDiscountHistory[]>([])
 const history = ref<SaleOrderHistory[]>([])
 const images = ref<SaleOrderImage[]>([])
@@ -876,38 +953,83 @@ function layerAmt(v: number) {
   }).format(rounded)
 }
 
-function formulaLines(it: SaleOrderItem) {
+interface FormulaLine {
+  kind: 'GLASS' | 'CHITA'
+  name: string
+  measure: number
+  price: number
+  sum: number
+}
+
+/**
+ * Har bir oyna qatlami alohida. Saqlangan narx bo'lsa shu; yo'q bo'lsa katalog narxi.
+ * Katalog jami glassAmount ga mos kelmasa, nisbatni saqlab qatlam narxlarini jami summaga moslashtiramiz.
+ */
+function formulaLines(it: SaleOrderItem): FormulaLine[] {
   const formula = formulas.value.find((item) => item.id === it.formulaId)
   if (!formula) return []
   const area = packageArea(it)
-  const pieces = packagePieces(it)
   const meters = Number(it.packageMeters || 0)
   const chitaCount = formula.layers.filter((layer) => layer.type === 'CHITA').length || 1
   const chitaPrice = Number(it.meterPrice || 0) / chitaCount
-  return formula.layers.map((layer) => {
+  const glassAmount = Number(it.glassAmount || 0)
+  const glassCount = formula.layers.filter((layer) => layer.type === 'GLASS').length
+  const saved = it.glassLayerPrices?.length === glassCount ? it.glassLayerPrices : null
+  let glassIndex = 0
+  const layers = formula.layers.map((layer) => {
     const item = goods.value.find((entry) => entry.id === layer.productId)
-    const name = layer.type === 'CHITA'
-      ? (layer.productName || item?.name || '')
-      : (item?.categoryName || layer.productName || item?.name || '')
     if (layer.type === 'CHITA') {
       return {
         kind: 'CHITA' as const,
-        name,
-        meters,
+        name: layer.productName || item?.name || '',
+        measure: meters,
         price: chitaPrice,
         sum: Math.round(meters * chitaPrice * 100) / 100,
       }
     }
-    const price = item ? (listPriceIn(item) ?? 0) : 0
+    const own = saved ? Number(saved[glassIndex]) : null
+    glassIndex += 1
+    const price = own ?? (item ? (listPriceIn(item) ?? 0) : 0)
     return {
       kind: 'GLASS' as const,
-      name,
-      pieces,
-      area,
+      name: item?.categoryName || layer.productName || item?.name || '',
+      measure: area,
       price,
-      sum: Math.round(area * price * 10) / 10,
+      sum: Math.round(area * price * 100) / 100,
     }
   })
+  if (!(area > 0) || !glassCount) return layers
+  const layerGlass = layers.filter((line) => line.kind === 'GLASS').reduce((sum, line) => sum + line.sum, 0)
+  if (Math.abs(layerGlass - glassAmount) < 1) return layers
+  // Eski qator: saqlangan qatlam narxi yo'q. Katalog nisbatida (yoki teng) jami summaga yoyamiz.
+  const weights = layers.map((line) => (line.kind === 'GLASS' ? Math.max(line.price, 0) : 0))
+  const weightSum = weights.reduce((sum, w) => sum + w, 0)
+  let remaining = glassAmount
+  let lastGlass = -1
+  for (let i = 0; i < layers.length; i += 1) {
+    if (layers[i]!.kind !== 'GLASS') continue
+    lastGlass = i
+  }
+  for (let i = 0; i < layers.length; i += 1) {
+    const line = layers[i]!
+    if (line.kind !== 'GLASS') continue
+    const share = weightSum > 0 ? weights[i]! / weightSum : 1 / glassCount
+    const sum = i === lastGlass
+      ? Math.round(remaining * 100) / 100
+      : Math.round(glassAmount * share * 100) / 100
+    remaining = Math.round((remaining - sum) * 100) / 100
+    line.sum = sum
+    line.price = Math.round((sum / area) * 100) / 100
+  }
+  return layers
+}
+
+function sizeM(cm?: number | null) {
+  return formatFixed(Number(cm || 0) / 100, 2)
+}
+
+function areaText(v: number) {
+  return new Intl.NumberFormat('uz-UZ', { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(v) || 0)
 }
 
 function glassKvmPrice(it: SaleOrderItem): number {
@@ -948,7 +1070,7 @@ function lineMeters(it: SaleOrderItem) {
 
 function lineSum(it: SaleOrderItem) {
   if (it.formulaId && (it.glassAmount != null || it.assemblyAmount != null)) {
-    return Number(it.glassAmount || 0) + Number(it.assemblyAmount || 0)
+    return Number(it.glassAmount || 0) + Number(it.assemblyAmount || 0) + Number(it.shatlankaAmount || 0)
   }
   return glassLineAmount(Number(it.count || 0), Number(it.priceSelling || 0))
 }
@@ -1129,6 +1251,7 @@ const deliveryConfirmBlocked = computed(
 const completeBlocked = computed(() => Number(order.value?.debtSum ?? 0) >= 0.01)
 const flowIndex = computed(() => flowStatuses.value.indexOf(order.value?.orderStatus as SaleStatus))
 const isFinalOrder = computed(() => ['COMPLETED', 'CANCELLED'].includes(order.value?.orderStatus || ''))
+const canEditShatlanka = computed(() => auth.can('SALE_ORDER_EDIT') && !isFinalOrder.value && !writeBlocked.value)
 const canDiscountDebt = computed(() => !isFinalOrder.value && Number(order.value?.debtSum || 0) >= 0.01)
 const doneIndex = computed(() => (order.value?.orderStatus === 'CANCELLED' ? -1 : flowIndex.value))
 
@@ -1294,6 +1417,10 @@ async function load() {
     wastes.value = w.data || []
     goods.value = gs.data || []
     formulas.value = steklo.data?.formulas || []
+    shatlankaProfiles.value = steklo.data?.shatlankas || []
+    costs.value = auth.canOverridePackagePrice && items.value.some((it) => it.formulaId)
+      ? (await fetchStekloCosts(id()).catch(() => ({ data: [] }))).data || []
+      : []
     await Promise.all([loadDelivery(), loadProduction(), ensureConversionRate()])
   } catch (e) {
     error.value = formatApiError(e, t('common.loadError'))
@@ -1667,6 +1794,12 @@ watch(
 .calc-k { grid-column: 2; font-weight: 600; color: #344054; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .calc-f { grid-column: 3 / 6; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .calc-row b { grid-column: 6; justify-self: start; font-variant-numeric: tabular-nums; font-weight: 650; color: #1f2937; }
+.sh-open { border: 0; padding: 0; background: none; color: #465fff; font-size: 0.75rem; font-weight: 500; cursor: pointer; }
+.sh-open:hover { text-decoration: underline; }
+.cost { margin-top: 0; padding-top: 0.25rem; }
+.cost summary { cursor: pointer; list-style: none; }
+.cost summary::-webkit-details-marker { display: none; }
+.cost[open] summary { margin-bottom: 0.25rem; padding-bottom: 0.3rem; border-bottom: 1px dashed #eaecf0; }
 .calc-row.total { margin-top: 0.15rem; padding-top: 0.4rem; border-top: 1px solid #eaecf0; }
 .calc-row.total b { font-size: 0.95rem; }
 .dark .calc { background: rgb(255 255 255 / 4%); }

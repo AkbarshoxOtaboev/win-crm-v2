@@ -152,6 +152,28 @@ export interface OptimizePlan {
   remnants: OptimizeRemnant[]
 }
 
+export interface LinearCut {
+  lengthMm: number
+  itemNo: number
+}
+
+/** Uzunliklar mm, tannarx so‘m. remnantMm omborga qaytadi, wasteMm chiqindi. */
+export interface LinearCutGroup {
+  name: string
+  stocks: { goodsId: number; name: string; lengthMm: number; count: number; cost: number }[]
+  bars: { name: string; lengthMm: number; cuts: LinearCut[]; restMm: number }[]
+  unplaced: LinearCut[]
+  needMm: number
+  stockMm: number
+  remnantMm: number
+  wasteMm: number
+  cost: number
+}
+
+export function fetchLinearCut(saleOrderId: number, kerfMm: number) {
+  return apiRequest<RestApiResponse<LinearCutGroup[]>>(`/api/cutting/linear/${saleOrderId}?kerfMm=${kerfMm}`)
+}
+
 export function fetchCuttingOptimize(saleOrderId: number) {
   return apiRequest<RestApiResponse<OptimizePlan>>(`/api/cutting/optimize/${saleOrderId}`)
 }

@@ -8,6 +8,7 @@ import uz.script.wincrm.utils.Status;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Setter
@@ -89,7 +90,14 @@ public class SaleOrderItemResponse {
     private BigDecimal packageMeters;
     private BigDecimal meterPrice;
     private BigDecimal glassAmount;
+    /** Oyna qatlamlari kv narxi, formula tartibida. null — eski, qatlamlarga bo'linmagan summa. */
+    private List<BigDecimal> glassLayerPrices;
     private BigDecimal assemblyAmount;
+    /** Shatlanka chizmasi va oxirgi hisob qatorlari, JSON matn. */
+    private String shatlanka;
+    private String shatlankaCalc;
+    private BigDecimal shatlankaMeters;
+    private BigDecimal shatlankaAmount;
     private BigDecimal glassThicknessMm;
     private String priceNote;
 

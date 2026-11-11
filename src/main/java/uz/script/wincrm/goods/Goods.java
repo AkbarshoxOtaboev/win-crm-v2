@@ -106,6 +106,10 @@ public class Goods extends FilialScopedEntity {
     @Column(name = "weight_per_sqm")
     private BigDecimal weightPerSqm;
 
+    /** Profil (chita, shatlanka) bitta tayoq uzunligi, mm. Bo'sh bo'lsa chiziqli kesishda qatnashmaydi. */
+    @Column(name = "length_mm", precision = 10, scale = 1)
+    private BigDecimal lengthMm;
+
     /** Chita isrofi, %. Bo'sh bo'lsa steklopaket hisobida 5. */
     @Column(name = "chita_waste_pct", precision = 6, scale = 2)
     private BigDecimal chitaWastePct;
@@ -113,6 +117,10 @@ public class Goods extends FilialScopedEntity {
     /** Shu chita qalinligida germetik sarfi, gramm / metr. */
     @Column(name = "sealant_grams_per_meter", precision = 10, scale = 2)
     private BigDecimal sealantGramsPerMeter;
+
+    /** Shu chita ichiga solinadigan dori (quritgich) sarfi, gramm / metr. */
+    @Column(name = "desiccant_grams_per_meter", precision = 10, scale = 2)
+    private BigDecimal desiccantGramsPerMeter;
 
     @OneToMany(mappedBy = "goods")
     private List<WarehouseOrderItem> warehouseOrderItems;

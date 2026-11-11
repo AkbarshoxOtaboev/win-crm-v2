@@ -86,7 +86,8 @@ public class SteklopaketAdminService {
     }
 
     public List<SteklopaketTariff> saveTariffs(List<TariffInput> rows, List<ChitaInput> chitas,
-                                               Boolean chargeGlass, Long sealantGoodsId) {
+                                               Boolean chargeGlass, Long sealantGoodsId, Long desiccantGoodsId,
+                                               ShatlankaInput shatlanka) {
         if (rows != null) {
             for (TariffInput row : rows) {
                 if (row.price() == null || row.price().signum() < 0) {
@@ -94,8 +95,8 @@ public class SteklopaketAdminService {
                 }
                 Goods chita = goodsRepository.findById(row.chitaId())
                         .orElseThrow(() -> new ResourceNotFoundException("Chita topilmadi"));
-                if (!pricing.isChita(chita)) {
-                    throw new BadRequestException("Tarif faqat chita mahsulotiga yoziladi");
+                if (!pricing.isChita(chita) && !pricing.isShatlanka(chita)) {
+                    throw new BadRequestException("Tarif faqat chita yoki shatlanka mahsulotiga yoziladi");
                 }
                 ClientGroup group = row.groupId() != null ? pricing.group(row.groupId()) : null;
                 SteklopaketTariff tariff = group == null
@@ -123,6 +124,7 @@ public class SteklopaketAdminService {
                         .orElseThrow(() -> new ResourceNotFoundException("Chita topilmadi"));
                 goods.setChitaWastePct(input.wastePct());
                 goods.setSealantGramsPerMeter(input.sealantGramsPerMeter());
+                goods.setDesiccantGramsPerMeter(input.desiccantGramsPerMeter());
                 goodsRepository.save(goods);
             }
         }
@@ -138,6 +140,30 @@ public class SteklopaketAdminService {
                         .orElseThrow(() -> new ResourceNotFoundException("Germetik mahsuloti topilmadi")));
             }
         }
+        if (desiccantGoodsId != null) {
+            setting.setDesiccantGoods(desiccantGoodsId <= 0 ? null : goodsRepository.findById(desiccantGoodsId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Dori mahsuloti topilmadi")));
+        }
+        if (shatlanka != null) {
+            if (shatlanka.crossGoodsId() != null) {
+                setting.setCrossGoods(part(shatlanka.crossGoodsId()));
+            }
+            if (shatlanka.teeGoodsId() != null) {
+                setting.setTeeGoods(part(shatlanka.teeGoodsId()));
+            }
+            if (shatlanka.endGoodsId() != null) {
+                setting.setEndGoods(part(shatlanka.endGoodsId()));
+            }
+            if (shatlanka.screwGoodsId() != null) {
+                setting.setScrewGoods(part(shatlanka.screwGoodsId()));
+            }
+            if (shatlanka.screwsPerEnd() != null) {
+                setting.setScrewsPerEnd(Math.max(1, shatlanka.screwsPerEnd()));
+            }
+            if (shatlanka.deductMm() != null) {
+                setting.setShatlankaDeductMm(Math.max(0, shatlanka.deductMm()));
+            }
+        }
         return tariffRepository.findAllFetched();
     }
 
@@ -151,6 +177,19 @@ public class SteklopaketAdminService {
                 .filter(g -> g.getStatus() == Status.ACTIVE)
                 .sorted(Comparator.comparing(Goods::getName, String.CASE_INSENSITIVE_ORDER))
                 .toList();
+    }
+
+    public List<Goods> shatlankas() {
+        return goodsRepository.findAll().stream()
+                .filter(pricing::isShatlanka)
+                .filter(g -> g.getStatus() == Status.ACTIVE)
+                .sorted(Comparator.comparing(Goods::getName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    private Goods part(Long goodsId) {
+        return goodsId <= 0 ? null : goodsRepository.findById(goodsId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ulagich mahsuloti topilmadi"));
     }
 
     public List<Goods> glasses() {
@@ -186,6 +225,12 @@ public class SteklopaketAdminService {
     public record TariffInput(Long chitaId, Long groupId, BigDecimal price, Currency currency) {
     }
 
-    public record ChitaInput(Long goodsId, BigDecimal wastePct, BigDecimal sealantGramsPerMeter) {
+    /** null — o'zgarmaydi, 0 — tozalanadi. */
+    public record ShatlankaInput(Long crossGoodsId, Long teeGoodsId, Long endGoodsId, Long screwGoodsId,
+                                 Integer screwsPerEnd, Integer deductMm) {
+    }
+
+    public record ChitaInput(Long goodsId, BigDecimal wastePct, BigDecimal sealantGramsPerMeter,
+                             BigDecimal desiccantGramsPerMeter) {
     }
 }

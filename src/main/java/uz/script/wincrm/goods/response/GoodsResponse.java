@@ -114,6 +114,9 @@ public class GoodsResponse {
     @Schema(description = "Weight of 1 m2 in kilograms (WINDOW type)", example = "10")
     private BigDecimal weightPerSqm;
 
+    @Schema(description = "Profile bar length in millimeters (chita / shatlanka)", example = "6000")
+    private BigDecimal lengthMm;
+
     @Schema(
             description = "Goods photo URL or path",
             example = "https://cdn.wincrm.uz/goods/12345.png"

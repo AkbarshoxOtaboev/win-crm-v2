@@ -92,7 +92,7 @@
             class="mce-tool"
             :disabled="planCycling"
             :title="t('cutEditor.advisorHint')"
-            @click="dialog = 'advice'"
+            @click="openAdvisor"
           >
             {{ t('cutEditor.advisor') }}
           </button>
@@ -283,7 +283,7 @@
       <div v-if="toast" class="mce-toast" role="status">{{ toast }}</div>
 
       <div v-if="dialog" class="mce-modal" @pointerdown.self="dialog = null">
-        <div class="mce-dialog">
+        <div class="mce-dialog" :class="{ wide: dialog === 'advice' && !readonly }">
           <template v-if="dialog === 'errors'">
             <h3>{{ t('cutEditor.errorsTitle') }}</h3>
             <ul class="mce-errors">
@@ -304,6 +304,51 @@
           <template v-else-if="dialog === 'advice'">
             <h3>{{ t('cutEditor.advisor') }}</h3>
             <p class="mce-advice">{{ adviceText }}</p>
+            <div v-if="!readonly" class="mce-compare">
+              <div class="mce-compare-title">{{ t('cutEditor.compareTitle') }}</div>
+              <div v-if="comparing" class="mce-muted">{{ t('cutEditor.comparing') }}</div>
+              <table v-else-if="compareRows.length">
+                <thead>
+                  <tr>
+                    <th>{{ t('cutEditor.comparePlan') }}</th>
+                    <th>{{ t('cutEditor.compareSheets') }}</th>
+                    <th>{{ t('cutEditor.compareRemnants') }}</th>
+                    <th>{{ t('cutEditor.compareScrap') }}</th>
+                    <th>{{ t('cutEditor.compareUsage') }}</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in compareRows" :key="row.variant" :class="{ best: row.variant === bestVariant }">
+                    <td>
+                      {{ t(`cutEditor.planName${row.variant}`) }}
+                      <span v-if="row.variant === bestVariant" class="mce-best">{{ t('cutEditor.compareBest') }}</span>
+                    </td>
+                    <template v-if="row.summary">
+                      <td>{{ row.summary.sheets }}</td>
+                      <td>{{ row.summary.remnants }}</td>
+                      <td>{{ pct(row.summary.scrap) }} m² · {{ pct(row.summary.scrapPct) }}%</td>
+                      <td>
+                        {{ pct(row.summary.usage) }}%
+                        <span v-if="row.summary.unplaced" class="mce-bad">· {{ t('cutEditor.compareUnplaced', { n: row.summary.unplaced }) }}</span>
+                      </td>
+                    </template>
+                    <td v-else colspan="4" class="mce-bad">{{ row.error }}</td>
+                    <td>
+                      <button
+                        v-if="row.summary"
+                        type="button"
+                        class="mce-tool"
+                        :disabled="planCycling"
+                        @click="applyVariant(row.variant)"
+                      >
+                        {{ t('cutEditor.compareApply') }}
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             <div class="mce-actions">
               <button
                 v-if="advice.mode !== 'none'"
@@ -335,6 +380,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { saveManualLayout, type ManualLayout } from '@/api/cutting'
+import { summarizePlan, type PlanSummary } from './planCompare'
 import SearchableSelect from '@/components/crm/SearchableSelect.vue'
 import { formatApiError } from '@/api/http'
 import {
@@ -369,6 +415,7 @@ const props = withDefaults(
     sheetOptions: EditorSheetOption[]
     minRemnantWidthCm: number
     minRemnantHeightCm: number
+    kerfMm?: number | null
     planRevision?: number
     readonly?: boolean
     maxScrapPercent?: number | null
@@ -376,6 +423,7 @@ const props = withDefaults(
     wasteHeightCm?: number | null
   }>(),
   {
+    kerfMm: null,
     maxScrapPercent: null,
     wasteWidthCm: null,
     wasteHeightCm: null,
@@ -780,8 +828,8 @@ function wasteCm(raw: string) {
   return raw === '' || !Number.isFinite(n) || n <= 0 ? null : n
 }
 
-function currentPlanVariant() {
-  const base = PLAN_VARIANTS[planVariant.value] || PLAN_VARIANTS[0]!
+function planVariantAt(index: number) {
+  const base = PLAN_VARIANTS[index] || PLAN_VARIANTS[0]!
   if (remnantOnly.value && (base.source === 'SHEET' || base.source === 'SHEET_FIRST')) {
     return {
       source: 'REMNANT' as const,
@@ -794,27 +842,99 @@ function currentPlanVariant() {
   return base
 }
 
-function emitPlanReplan(fromFields = false) {
-  writePrefs()
+function replanPayload(index: number, fromFields: boolean) {
   const pct = Number(maxScrap.value)
   const base = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 8
-  const variant = currentPlanVariant()
+  const variant = planVariantAt(index)
   const scrapCap = !fromFields && variant.zeroScrap
     ? 0
     : Math.min(100, Math.max(0, base + (fromFields ? 0 : variant.scrapBoost)))
-  emit('replan', {
+  return {
     maxScrapPercent: scrapCap,
     wasteWidthCm: !fromFields && variant.clearWaste ? null : wasteCm(wasteW.value),
     wasteHeightCm: !fromFields && variant.clearWaste ? null : wasteCm(wasteH.value),
     source: variant.source,
     allowRotate: variant.allowRotate,
-    planVariant: planVariant.value,
+    planVariant: index,
     clearWaste: fromFields ? false : Boolean(variant.clearWaste),
-  })
+  }
+}
+
+function emitPlanReplan(fromFields = false) {
+  writePrefs()
+  emit('replan', replanPayload(planVariant.value, fromFields))
 }
 
 let replanFromFields = false
 let adviceApplied = false
+
+interface CompareRow {
+  variant: number
+  summary: PlanSummary | null
+  error: string
+}
+
+const compareRows = ref<CompareRow[]>([])
+const comparing = ref(false)
+let compareSeq = 0
+
+/** Eng kam yangi list, keyin eng kam chiqindi; joylanmagan detali bor reja tanlanmaydi. */
+const bestVariant = computed(() => {
+  let best: CompareRow | null = null
+  for (const row of compareRows.value) {
+    const s = row.summary
+    if (!s || s.unplaced) continue
+    const b = best?.summary
+    if (!b || s.sheets < b.sheets || (s.sheets === b.sheets && s.scrap < b.scrap - 0.0005)) best = row
+  }
+  return best?.variant ?? null
+})
+
+async function runCompare() {
+  const seq = ++compareSeq
+  comparing.value = true
+  const variants = remnantOnly.value ? [0, 2] : [0, 1, 2]
+  const rows = await Promise.all(variants.map(async (variant): Promise<CompareRow> => {
+    const payload = replanPayload(variant, false)
+    try {
+      const summary = await summarizePlan(props.orderId, {
+        kerfMm: props.kerfMm ?? Math.round(kerf * 100) / 10,
+        minRemnantWidthCm: props.minRemnantWidthCm,
+        minRemnantHeightCm: props.minRemnantHeightCm,
+        source: payload.source,
+        allowRotate: payload.allowRotate,
+        maxScrapPercent: payload.maxScrapPercent,
+        wasteWidthCm: payload.wasteWidthCm,
+        wasteHeightCm: payload.wasteHeightCm,
+      })
+      return { variant, summary, error: '' }
+    } catch (e) {
+      return { variant, summary: null, error: formatApiError(e) }
+    }
+  }))
+  if (seq !== compareSeq) return
+  compareRows.value = rows
+  comparing.value = false
+}
+
+function openAdvisor() {
+  dialog.value = 'advice'
+  if (!props.readonly) void runCompare()
+}
+
+function applyVariant(variant: number) {
+  if (props.readonly || planCycling.value) return
+  dialog.value = null
+  adviceApplied = true
+  planCycling.value = true
+  replanArmed = true
+  planVariant.value = variant
+  replanFromFields = false
+  emitPlanReplan(false)
+  window.setTimeout(() => {
+    planCycling.value = false
+  }, 15000)
+}
 
 type AdviceMode = 'none' | 'place' | 'fields' | 'plan'
 
@@ -1468,7 +1588,17 @@ onBeforeUnmount(() => {
   padding: 1.25rem;
 }
 .mce-dialog h3 { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 600; }
+.mce-dialog.wide { width: min(40rem, calc(100vw - 2rem)); }
 .mce-advice { margin: 0 0 1rem; font-size: 0.875rem; line-height: 1.45; color: #344054; }
+.mce-compare { margin: 0 0 1rem; overflow-x: auto; }
+.mce-compare-title { margin-bottom: 0.375rem; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #667085; }
+.mce-compare table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.mce-compare th { padding: 0.25rem 0.5rem; text-align: left; font-weight: 500; color: #667085; border-bottom: 1px solid #eaecf0; white-space: nowrap; }
+.mce-compare td { padding: 0.375rem 0.5rem; border-bottom: 1px solid #f2f4f7; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mce-compare tr.best td { background: #ecfdf3; }
+.mce-compare .mce-tool { padding: 0.125rem 0.5rem; font-size: 0.75rem; }
+.mce-best { margin-left: 0.375rem; border-radius: 999px; background: #12b76a; padding: 0 0.4rem; font-size: 0.6875rem; color: #fff; }
+.mce-bad { color: #b42318; white-space: normal; }
 .mce-errors { max-height: 14rem; overflow: auto; margin: 0 0 0.75rem; padding-left: 1.1rem; list-style: disc; font-size: 0.875rem; color: #b42318; }
 .mce-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
 
@@ -1486,5 +1616,8 @@ onBeforeUnmount(() => {
 :global(html.dark) .mce-grid { stroke: #2b313d; }
 :global(html.dark) .mce-tray-toggle { color: rgba(255, 255, 255, 0.85); }
 :global(html.dark) .mce-advice { color: rgba(255, 255, 255, 0.85); }
+:global(html.dark) .mce-compare th,
+:global(html.dark) .mce-compare td { border-color: #1f242f; }
+:global(html.dark) .mce-compare tr.best td { background: rgb(18 183 106 / 12%); }
 :global(html.dark) .mce-unplaced.target { background: rgb(240 68 56 / 15%); }
 </style>

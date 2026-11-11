@@ -101,6 +101,10 @@ public class GoodsDTO {
     @Schema(description = "Weight of 1 m2 in kilograms (WINDOW type)", example = "10")
     private BigDecimal weightPerSqm;
 
+    @DecimalMin(value = "0.0", inclusive = false, message = "Length must be greater than 0")
+    @Schema(description = "Profile bar length in millimeters (chita / shatlanka)", example = "6000")
+    private BigDecimal lengthMm;
+
     @Schema(
             description = "Goods photo file. Optional on create and update.",
             type = "string",

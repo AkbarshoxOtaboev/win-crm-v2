@@ -34,6 +34,7 @@ export interface StekloGoods {
   priceCurrency?: CurrencyCode
   wastePct?: number | null
   sealantGramsPerMeter?: number | null
+  desiccantGramsPerMeter?: number | null
   unit?: string | null
 }
 
@@ -45,7 +46,68 @@ export interface StekloCatalog {
   glasses: StekloGoods[]
   glassChargedSeparately: boolean
   sealantGoodsId?: number | null
+  desiccantGoodsId?: number | null
+  shatlankas: StekloGoods[]
+  crossGoodsId?: number | null
+  teeGoodsId?: number | null
+  endGoodsId?: number | null
+  screwGoodsId?: number | null
+  screwsPerEnd: number
+  shatlankaDeductMm: number
   canEditTariff: boolean
+}
+
+/** at, from, to — 0..1 ulushda (vertikal uchun eni bo‘yicha joy, bo‘yi bo‘yicha uchlar). */
+export interface ShatlankaLine {
+  vertical: boolean
+  at: number
+  from: number
+  to: number
+}
+
+export type ShatlankaEnds = 'CONNECTOR' | 'SCREW'
+
+export interface ShatlankaVariant {
+  count: number
+  ends: ShatlankaEnds
+  lines: ShatlankaLine[]
+}
+
+export type ShatlankaPartKey = 'CROSS' | 'TEE' | 'END' | 'SCREW'
+
+export interface ShatlankaDrawing {
+  profileId: number
+  variants: ShatlankaVariant[]
+  parts: Partial<Record<ShatlankaPartKey, number>>
+}
+
+export interface ShatlankaCalcLine {
+  key: 'PROFILE' | ShatlankaPartKey
+  name: string
+  unit: 'm' | 'dona'
+  auto: number
+  qty: number
+  price: number
+  sum: number
+}
+
+export interface ShatlankaCalc {
+  meters: number
+  lines: ShatlankaCalcLine[]
+  total: number
+  piecesMm: number[]
+}
+
+export function quoteShatlanka(itemId: number, drawing: ShatlankaDrawing) {
+  return apiRequest<RestApiResponse<ShatlankaCalc>>(`/api/steklopaket/shatlanka/${itemId}/quote`, { method: 'POST', body: drawing })
+}
+
+export function saveShatlanka(itemId: number, drawing: ShatlankaDrawing) {
+  return apiRequest<RestApiResponse<ShatlankaCalc>>(`/api/steklopaket/shatlanka/${itemId}`, { method: 'PUT', body: drawing })
+}
+
+export function removeShatlanka(itemId: number) {
+  return apiRequest<RestApiResponse<null>>(`/api/steklopaket/shatlanka/${itemId}`, { method: 'DELETE' })
 }
 
 export interface StekloQuote {
@@ -69,7 +131,28 @@ export interface StekloQuote {
   glassLayers: number
   chitaMeters: number
   sealantKg: number
+  desiccantKg: number
   priceNote?: string | null
+}
+
+export interface StekloCostLine {
+  name: string
+  unit: 'kv' | 'm' | 'kg'
+  qty: number
+  unitCost: number
+  sum: number
+}
+
+/** Summalar asosiy valyutada (so‘m). */
+export interface StekloItemCost {
+  itemId: number
+  lines: StekloCostLine[]
+  total: number
+  selling: number
+}
+
+export function fetchStekloCosts(saleOrderId: number) {
+  return apiRequest<RestApiResponse<StekloItemCost[]>>(`/api/steklopaket/cost/${saleOrderId}`)
 }
 
 export function fetchStekloCatalog() {
@@ -96,9 +179,16 @@ export function setStekloFormulaActive(id: number, active: boolean) {
 
 export function saveStekloTariffs(payload: {
   tariffs: { chitaId: number; groupId: number | null; price: number; currency: CurrencyCode }[]
-  chitas: { goodsId: number; wastePct: number | null; sealantGramsPerMeter: number | null }[]
+  chitas: { goodsId: number; wastePct: number | null; sealantGramsPerMeter: number | null; desiccantGramsPerMeter: number | null }[]
   glassChargedSeparately: boolean
   sealantGoodsId: number | null
+  desiccantGoodsId: number | null
+  crossGoodsId: number
+  teeGoodsId: number
+  endGoodsId: number
+  screwGoodsId: number
+  screwsPerEnd: number
+  shatlankaDeductMm: number
 }) {
   return apiRequest<RestApiResponse<StekloCatalog>>('/api/steklopaket/tariffs', {
     method: 'PUT',

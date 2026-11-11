@@ -273,6 +273,11 @@
             />
             <p class="field-hint">{{ t('goods.minQuantityHint') }}</p>
           </div>
+          <div v-if="form.type !== 'WINDOW'">
+            <label class="lbl">{{ t('goods.lengthMm') }}</label>
+            <input v-model="form.lengthMm" type="number" min="1" step="1" class="field" placeholder="6000" />
+            <p class="field-hint">{{ t('goods.lengthMmHint') }}</p>
+          </div>
           <div v-if="form.type === 'WINDOW'" class="grid grid-cols-2 gap-3">
             <div>
               <label class="lbl">{{ t('goods.widthCm') }} *</label>
@@ -440,6 +445,7 @@ const form = reactive({
   barcode: '',
   minQuantity: '' as string | number,
   minPieceQuantity: '' as string | number,
+  lengthMm: '' as string | number,
   width: 0,
   height: 0,
   thickness: 0,
@@ -591,6 +597,7 @@ function openCreate() {
     barcode: '',
     minQuantity: '',
     minPieceQuantity: '',
+    lengthMm: '',
     width: 0,
     height: 0,
     thickness: 0,
@@ -654,6 +661,7 @@ function openEdit(g: Goods) {
     barcode: g.barcode || '',
     minQuantity: !isWindowGoods(g) && g.minQuantity != null ? Number(g.minQuantity) : '',
     minPieceQuantity: minPieces,
+    lengthMm: g.lengthMm != null ? Number(g.lengthMm) : '',
     width: Number(g.width || 0),
     height: Number(g.height || 0),
     thickness: Number(g.thickness || 0),
@@ -688,6 +696,8 @@ function buildFormData() {
   } else {
     const minQty = optionalNumber(form.minQuantity)
     if (minQty != null) fd.append('minQuantity', String(minQty))
+    const length = optionalNumber(form.lengthMm)
+    if (length) fd.append('lengthMm', String(length))
   }
   if (photoFile.value) fd.append('photo', photoFile.value)
   return fd

@@ -12,13 +12,13 @@ class SteklopaketMathTest {
     private static SteklopaketMath.Layer glass(String mm, String kvmPrice) {
         return new SteklopaketMath.Layer(
                 SteklopaketLayerType.GLASS, new BigDecimal(mm), new BigDecimal(kvmPrice),
-                null, null, null, BigDecimal.ZERO);
+                null, null, null, null, BigDecimal.ZERO);
     }
 
     private static SteklopaketMath.Layer chita(String tariff) {
         return new SteklopaketMath.Layer(
                 SteklopaketLayerType.CHITA, null, null, new BigDecimal(tariff),
-                new BigDecimal("5"), new BigDecimal("100"), BigDecimal.ZERO);
+                new BigDecimal("5"), new BigDecimal("100"), new BigDecimal("30"), BigDecimal.ZERO);
     }
 
     @Test
@@ -33,6 +33,7 @@ class SteklopaketMathTest {
         assertEquals(2, result.glassLayers());
         assertEquals(new BigDecimal("33.6000"), result.chitaMeters());
         assertEquals(new BigDecimal("3.2000"), result.sealantKg());
+        assertEquals(new BigDecimal("0.9600"), result.desiccantKg());
     }
 
     @Test
@@ -70,5 +71,14 @@ class SteklopaketMathTest {
                 true);
         assertEquals(new BigDecimal("240000.00"), result.glassAmount());
         assertEquals(new BigDecimal("688000.00"), result.total());
+    }
+
+    @Test
+    void eachGlassLayerKeepsItsOwnPrice() {
+        List<BigDecimal> prices = List.of(new BigDecimal("73000"), new BigDecimal("77000"));
+        assertEquals(new BigDecimal("2507760.00"), SteklopaketMath.glassAmount(new BigDecimal("16.7184"), prices));
+        assertEquals("73000,77000", SteklopaketMath.joinPrices(prices));
+        assertEquals(prices, SteklopaketMath.parsePrices("73000,77000"));
+        assertEquals(null, SteklopaketMath.parsePrices(null));
     }
 }

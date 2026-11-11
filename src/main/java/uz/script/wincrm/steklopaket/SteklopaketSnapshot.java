@@ -29,6 +29,9 @@ public class SteklopaketSnapshot {
     private final int glassLayers;
     private final BigDecimal chitaMeters;
     private final BigDecimal sealantKg;
+    private final BigDecimal desiccantKg;
     private final String priceNote;
     private final List<String> layerNames;
+    /** Oyna qatlamlari kv narxi, formula tartibida. Oyna alohida hisoblanmasa bo'sh. */
+    private final List<BigDecimal> glassLayerPrices;
 }

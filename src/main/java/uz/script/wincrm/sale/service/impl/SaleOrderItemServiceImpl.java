@@ -27,6 +27,7 @@ import uz.script.wincrm.sale.repository.SaleOrderRepository;
 import uz.script.wincrm.sale.response.SaleOrderItemResponse;
 import uz.script.wincrm.sale.service.DiscountLimitPolicy;
 import uz.script.wincrm.sale.service.SaleOrderItemService;
+import uz.script.wincrm.steklopaket.SteklopaketMath;
 import uz.script.wincrm.steklopaket.SteklopaketPricingService;
 import uz.script.wincrm.steklopaket.SteklopaketSnapshot;
 import uz.script.wincrm.stock.StockPieces;
@@ -126,7 +127,7 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
         entity.setStatus(Status.ACTIVE);
         if (formulaQuote != null) {
             steklopaketPricing.copy(entity, formulaQuote);
-            applyGlassOverride(entity, dto.getGlassAmount());
+            applyGlassPrices(entity, formulaQuote, dto);
         }
 
         entity = repository.save(entity);
@@ -309,7 +310,10 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
         entity.setCount(newCount);
         if (formulaQuote != null) {
             steklopaketPricing.copy(entity, formulaQuote);
-            applyGlassOverride(entity, dto.getGlassAmount());
+            applyGlassPrices(entity, formulaQuote, dto);
+            if (entity.getShatlanka() != null) {
+                steklopaketPricing.applyShatlanka(entity);
+            }
         } else if (newGoods.getType() == Type.WINDOW) {
             entity.setWidth(width);
             entity.setHeight(height);
@@ -570,18 +574,35 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
         }
     }
 
-    private void applyGlassOverride(SaleOrderItem entity, BigDecimal glassAmount) {
-        if (glassAmount == null || entity.getGlassAmount() == null
-                || glassAmount.compareTo(entity.getGlassAmount()) == 0) {
+    /** Qatlam narxlari kelsa summa serverda shulardan; faqat jami summa kelsa, qatlamlarga bo'linishi noma'lum. */
+    private void applyGlassPrices(SaleOrderItem entity, SteklopaketSnapshot quote, SaleOrderItemDTO dto) {
+        List<BigDecimal> prices = dto.getGlassLayerPrices();
+        if (prices == null || prices.isEmpty()) {
+            if (applyGlassOverride(entity, dto.getGlassAmount())) {
+                entity.setGlassLayerPrices(null);
+            }
             return;
         }
-        entity.setGlassAmount(glassAmount);
-        BigDecimal assembly = entity.getAssemblyAmount() != null ? entity.getAssemblyAmount() : BigDecimal.ZERO;
-        BigDecimal total = glassAmount.add(assembly);
-        BigDecimal pieces = entity.getCount();
-        if (pieces != null && pieces.signum() > 0) {
-            entity.setPriceSelling(total.divide(pieces, 4, java.math.RoundingMode.HALF_UP));
+        if (prices.size() != quote.getGlassLayers()) {
+            throw new BadRequestException("Har bir oyna qatlami uchun narx kerak");
         }
+        for (BigDecimal price : prices) {
+            if (price == null || price.signum() < 0) {
+                throw new BadRequestException("Oyna narxi manfiy bo'lishi mumkin emas");
+            }
+        }
+        applyGlassOverride(entity, SteklopaketMath.glassAmount(quote.getAreaTotal(), prices));
+        entity.setGlassLayerPrices(SteklopaketMath.joinPrices(prices));
+    }
+
+    private boolean applyGlassOverride(SaleOrderItem entity, BigDecimal glassAmount) {
+        if (glassAmount == null || entity.getGlassAmount() == null
+                || glassAmount.compareTo(entity.getGlassAmount()) == 0) {
+            return false;
+        }
+        entity.setGlassAmount(glassAmount);
+        SteklopaketPricingService.syncUnitPrice(entity);
+        return true;
     }
 
 }

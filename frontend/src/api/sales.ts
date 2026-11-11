@@ -77,6 +77,8 @@ export interface SaleOrderInitialItem {
   sealantDepthMm?: number
   formulaId?: number
   glassAmount?: number
+  /** Har bir oyna qatlamining kv narxi, formula tartibida; berilsa summa serverda shundan. */
+  glassLayerPrices?: number[]
   meterPrice?: number
   priceNote?: string
 }

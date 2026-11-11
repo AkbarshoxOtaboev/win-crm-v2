@@ -24,6 +24,15 @@
             :search-placeholder="t('saleOrderCreate.productSearch')"
           />
         </label>
+        <label class="lbl">{{ t('steklopaket.desiccantProduct') }}
+          <SearchableSelect
+            v-model="desiccantId"
+            floating
+            :options="sealantOptions"
+            :placeholder="t('common.none')"
+            :search-placeholder="t('saleOrderCreate.productSearch')"
+          />
+        </label>
       </div>
       <div class="overflow-x-auto">
         <table class="min-w-full">
@@ -32,6 +41,7 @@
               <th class="th">{{ t('steklopaket.layerChita') }}</th>
               <th class="th">{{ t('steklopaket.waste') }}</th>
               <th class="th">{{ t('steklopaket.sealant') }}</th>
+              <th class="th">{{ t('steklopaket.desiccant') }}</th>
               <th class="th">{{ t('steklopaket.standard') }}</th>
               <th v-for="group in groups" :key="group.id" class="th">{{ group.name }}</th>
             </tr>
@@ -41,6 +51,7 @@
               <td class="td">{{ chita.name }}</td>
               <td class="td"><input v-model.number="chita.wastePct" type="number" min="0" class="cell" /></td>
               <td class="td"><input v-model.number="chita.sealantGramsPerMeter" type="number" min="0" class="cell" /></td>
+              <td class="td"><input v-model.number="chita.desiccantGramsPerMeter" type="number" min="0" class="cell" /></td>
               <td class="td"><input v-model.number="price(chita.id, null).price" type="number" min="0" class="cell" /></td>
               <td v-for="group in groups" :key="group.id" class="td">
                 <input v-model.number="price(chita.id, group.id).price" type="number" min="0" class="cell" />
@@ -49,12 +60,51 @@
           </tbody>
         </table>
       </div>
+      <h4 class="section">{{ t('steklopaket.shatlankaTitle') }}</h4>
+      <div class="options">
+        <label v-for="part in partFields" :key="part.key" class="lbl">{{ t(`steklopaket.part.${part.key}`) }}
+          <SearchableSelect
+            v-model="parts[part.key]"
+            floating
+            :options="sealantOptions"
+            :placeholder="t('common.none')"
+            :search-placeholder="t('saleOrderCreate.productSearch')"
+          />
+        </label>
+        <label class="lbl narrow">{{ t('steklopaket.screwsPerEnd') }}
+          <input v-model.number="screwsPerEnd" type="number" min="1" class="field" />
+        </label>
+        <label class="lbl narrow">{{ t('steklopaket.shatlankaDeduct') }}
+          <input v-model.number="deductMm" type="number" min="0" class="field" />
+        </label>
+      </div>
+      <div v-if="shatlankas.length" class="overflow-x-auto">
+        <table class="min-w-full">
+          <thead>
+            <tr>
+              <th class="th">{{ t('steklopaket.shatlankaProfile') }}</th>
+              <th class="th">{{ t('steklopaket.standard') }}</th>
+              <th v-for="group in groups" :key="group.id" class="th">{{ group.name }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in shatlankas" :key="row.id">
+              <td class="td">{{ row.name }}</td>
+              <td class="td"><input v-model.number="price(row.id, null).price" type="number" min="0" class="cell" /></td>
+              <td v-for="group in groups" :key="group.id" class="td">
+                <input v-model.number="price(row.id, group.id).price" type="number" min="0" class="cell" />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-else class="sub pad">{{ t('steklopaket.shatlankaEmpty') }}</p>
     </div>
   </AdminLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
@@ -70,6 +120,12 @@ const groups = ref<{ id: number; name: string }[]>([])
 const cells = ref<{ chitaId: number; groupId: number | null; price: number }[]>([])
 const chargeGlass = ref(true)
 const sealantId = ref(0)
+const desiccantId = ref(0)
+const shatlankas = ref<StekloGoods[]>([])
+const partFields = [{ key: 'CROSS' }, { key: 'TEE' }, { key: 'END' }, { key: 'SCREW' }] as const
+const parts = reactive<Record<'CROSS' | 'TEE' | 'END' | 'SCREW', number>>({ CROSS: 0, TEE: 0, END: 0, SCREW: 0 })
+const screwsPerEnd = ref(1)
+const deductMm = ref(0)
 const error = ref<string | null>(null)
 const saving = ref(false)
 
@@ -110,6 +166,14 @@ async function load() {
     }))
     chargeGlass.value = data?.glassChargedSeparately !== false
     sealantId.value = data?.sealantGoodsId || 0
+    desiccantId.value = data?.desiccantGoodsId || 0
+    shatlankas.value = data?.shatlankas || []
+    parts.CROSS = data?.crossGoodsId || 0
+    parts.TEE = data?.teeGoodsId || 0
+    parts.END = data?.endGoodsId || 0
+    parts.SCREW = data?.screwGoodsId || 0
+    screwsPerEnd.value = data?.screwsPerEnd || 1
+    deductMm.value = data?.shatlankaDeductMm || 0
   } catch (e) {
     error.value = formatApiError(e)
   }
@@ -130,9 +194,17 @@ async function save() {
         goodsId: row.id,
         wastePct: row.wastePct ?? null,
         sealantGramsPerMeter: row.sealantGramsPerMeter ?? null,
+        desiccantGramsPerMeter: row.desiccantGramsPerMeter ?? null,
       })),
       glassChargedSeparately: chargeGlass.value,
       sealantGoodsId: sealantId.value > 0 ? sealantId.value : null,
+      desiccantGoodsId: desiccantId.value > 0 ? desiccantId.value : 0,
+      crossGoodsId: parts.CROSS || 0,
+      teeGoodsId: parts.TEE || 0,
+      endGoodsId: parts.END || 0,
+      screwGoodsId: parts.SCREW || 0,
+      screwsPerEnd: Number(screwsPerEnd.value) || 1,
+      shatlankaDeductMm: Number(deductMm.value) || 0,
     })
     await load()
   } catch (e) {
@@ -159,4 +231,7 @@ onMounted(load)
 .th { font-size: 0.75rem; color: #6b7280; }
 .btn { height: 2.5rem; border-radius: 0.5rem; background: #465fff; color: #fff; padding: 0 1rem; font-weight: 600; }
 .err { margin: 0 1.25rem 1rem; color: #dc2626; }
+.section { padding: 1.25rem 1.25rem 0; border-top: 1px solid #f3f4f6; font-size: 1rem; font-weight: 600; }
+.lbl.narrow { min-width: 9rem; }
+.pad { padding: 0 1.25rem 1.25rem; }
 </style>

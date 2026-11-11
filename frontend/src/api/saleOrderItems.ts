@@ -30,7 +30,14 @@ export interface SaleOrderItem {
   packageMeters?: number | null
   meterPrice?: number | null
   glassAmount?: number | null
+  /** Oyna qatlamlari kv narxi, formula tartibida. null — eski, qatlamlarga bo'linmagan summa. */
+  glassLayerPrices?: number[] | null
   assemblyAmount?: number | null
+  /** JSON: ShatlankaDrawing va ShatlankaCalcLine[] */
+  shatlanka?: string | null
+  shatlankaCalc?: string | null
+  shatlankaMeters?: number | null
+  shatlankaAmount?: number | null
   glassThicknessMm?: number | null
   priceNote?: string | null
   arrivalDate?: string

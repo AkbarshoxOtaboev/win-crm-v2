@@ -116,8 +116,27 @@ public class SaleOrderItem extends FilialScopedEntity {
     @Column(name = "glass_amount", precision = 38, scale = 2)
     private BigDecimal glassAmount;
 
+    /** Oyna qatlamlari kv narxi, formula tartibida, vergul bilan. Bo'sh — qatlamlarga bo'linmagan eski summa. */
+    @Column(name = "glass_layer_prices", length = 500)
+    private String glassLayerPrices;
+
     @Column(name = "assembly_amount", precision = 38, scale = 2)
     private BigDecimal assemblyAmount;
+
+    /** Shatlanka chizmasi (JSON, ShatlankaMath.Drawing). Bo'sh — shatlanka yo'q. */
+    @Column(name = "shatlanka", columnDefinition = "text")
+    private String shatlanka;
+
+    /** Oxirgi hisob qatorlari (JSON), ko'rsatish uchun. */
+    @Column(name = "shatlanka_calc", columnDefinition = "text")
+    private String shatlankaCalc;
+
+    @Column(name = "shatlanka_meters", precision = 38, scale = 4)
+    private BigDecimal shatlankaMeters;
+
+    /** Buyurtma valyutasida. Qator narxiga kiradi: (oyna + yig'ish + shatlanka) / dona. */
+    @Column(name = "shatlanka_amount", precision = 38, scale = 2)
+    private BigDecimal shatlankaAmount;
 
     /** Oyna qatlamlari qalinligi yig'indisi, mm. */
     @Column(name = "glass_thickness_mm", precision = 8, scale = 2)

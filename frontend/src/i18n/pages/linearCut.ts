@@ -1,0 +1,32 @@
+export default {
+  uz: {
+    title: 'Chita kesish',
+    kerf: 'Arra izi, mm',
+    need: 'Kerak',
+    remnant: 'Qoldiq',
+    waste: 'Chiqindi',
+    cost: 'Tannarx',
+    noLengths: 'Bu chita kategoriyasida uzunligi kiritilgan mahsulot yo‘q. Mahsulotlarda «Uzunligi (mm)» ni to‘ldiring.',
+    unplaced: 'Eng uzun tayoqdan uzun kesmalar: {list} mm',
+  },
+  ru: {
+    title: 'Резка рамки',
+    kerf: 'Пропил, мм',
+    need: 'Нужно',
+    remnant: 'Остаток',
+    waste: 'Отход',
+    cost: 'Себестоимость',
+    noLengths: 'В категории рамки нет товаров с длиной. Заполните «Длина (мм)» в товарах.',
+    unplaced: 'Отрезки длиннее самого длинного хлыста: {list} мм',
+  },
+  en: {
+    title: 'Spacer cutting',
+    kerf: 'Saw kerf, mm',
+    need: 'Needed',
+    remnant: 'Remnant',
+    waste: 'Waste',
+    cost: 'Cost',
+    noLengths: 'No goods with a length in this spacer category. Fill «Length (mm)» on the goods.',
+    unplaced: 'Pieces longer than the longest bar: {list} mm',
+  },
+}

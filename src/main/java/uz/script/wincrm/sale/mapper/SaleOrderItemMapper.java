@@ -7,6 +7,7 @@ import uz.script.wincrm.goods.enums.Type;
 import uz.script.wincrm.sale.SaleOrderItem;
 import uz.script.wincrm.sale.dto.SaleOrderItemDTO;
 import uz.script.wincrm.sale.response.SaleOrderItemResponse;
+import uz.script.wincrm.steklopaket.SteklopaketMath;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -146,7 +147,12 @@ public class SaleOrderItemMapper {
                 .packageMeters(entity.getPackageMeters())
                 .meterPrice(entity.getMeterPrice())
                 .glassAmount(entity.getGlassAmount())
+                .glassLayerPrices(SteklopaketMath.parsePrices(entity.getGlassLayerPrices()))
                 .assemblyAmount(entity.getAssemblyAmount())
+                .shatlanka(entity.getShatlanka())
+                .shatlankaCalc(entity.getShatlankaCalc())
+                .shatlankaMeters(entity.getShatlankaMeters())
+                .shatlankaAmount(entity.getShatlankaAmount())
                 .glassThicknessMm(entity.getGlassThicknessMm())
                 .priceNote(entity.getPriceNote())
                 .arrivalDate(entity.getArrivalDate())

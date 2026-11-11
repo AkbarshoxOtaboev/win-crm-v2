@@ -1,5 +1,6 @@
 package uz.script.wincrm.steklopaket;
 
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -46,6 +47,7 @@ public class SteklopaketPricingService {
     private final SaleOrderItemRepository itemRepository;
     private final StockService stockService;
     private final AuditLogService auditLogService;
+    private final ObjectMapper objectMapper;
 
     public SteklopaketSnapshot quote(Long formulaId, Long clientId, BigDecimal width, BigDecimal height,
                                      BigDecimal pieces, Currency orderCurrency, BigDecimal exchangeRate,
@@ -75,6 +77,7 @@ public class SteklopaketPricingService {
         BigDecimal rate = exchangeRate != null && exchangeRate.signum() > 0 ? exchangeRate : BigDecimal.ONE;
         boolean chargeGlass = settings().isGlassChargedSeparately();
         List<SteklopaketMath.Layer> mathLayers = new ArrayList<>();
+        List<BigDecimal> glassPrices = new ArrayList<>();
         Goods firstGlass = null;
         for (SteklopaketFormulaLayer layer : layers) {
             Goods product = layer.getProduct();
@@ -84,14 +87,17 @@ public class SteklopaketPricingService {
             BigDecimal tariff = null;
             BigDecimal waste = null;
             BigDecimal sealant = null;
+            BigDecimal desiccant = null;
             BigDecimal kvmPrice = null;
             if (layer.getLayerType() == SteklopaketLayerType.CHITA) {
                 SteklopaketTariff row = tariffFor(product.getId(), groupId);
                 tariff = toOrder(row.getPricePerMeter(), row.getCurrency(), currency, rate);
                 waste = product.getChitaWastePct() != null ? product.getChitaWastePct() : DEFAULT_WASTE;
                 sealant = product.getSealantGramsPerMeter();
+                desiccant = product.getDesiccantGramsPerMeter();
             } else if (chargeGlass) {
                 kvmPrice = toOrder(product.getPriceSelling(), product.getPriceCurrency(), currency, rate);
+                glassPrices.add(kvmPrice);
             }
             mathLayers.add(new SteklopaketMath.Layer(
                     layer.getLayerType(),
@@ -100,6 +106,7 @@ public class SteklopaketPricingService {
                     tariff,
                     waste,
                     sealant,
+                    desiccant,
                     unitCost(product, warehouseId)
             ));
         }
@@ -121,11 +128,11 @@ public class SteklopaketPricingService {
             assembly = result.packageMeters().multiply(meterPrice).setScale(2, RoundingMode.HALF_UP);
             total = result.glassAmount().add(assembly);
         }
-        BigDecimal cost = result.cost();
-        Goods sealantGoods = settings().getSealantGoods();
-        if (sealantGoods != null && result.sealantKg().signum() > 0) {
-            cost = cost.add(result.sealantKg().multiply(unitCost(sealantGoods, warehouseId))).setScale(2, RoundingMode.HALF_UP);
-        }
+        SteklopaketSetting setting = settings();
+        BigDecimal cost = result.cost()
+                .add(consumableCost(setting.getSealantGoods(), result.sealantKg(), warehouseId))
+                .add(consumableCost(setting.getDesiccantGoods(), result.desiccantKg(), warehouseId))
+                .setScale(2, RoundingMode.HALF_UP);
         BigDecimal sellingUzs = currency.isBase() ? total : total.multiply(rate).setScale(2, RoundingMode.HALF_UP);
         if (cost.signum() > 0 && sellingUzs.compareTo(cost) < 0 && !canSetPrice()) {
             throw new BadRequestException("Tannarxdan past sotuvni faqat rahbar saqlaydi");
@@ -154,8 +161,10 @@ public class SteklopaketPricingService {
                 .glassLayers(result.glassLayers())
                 .chitaMeters(result.chitaMeters())
                 .sealantKg(result.sealantKg())
+                .desiccantKg(result.desiccantKg())
                 .priceNote(note)
                 .layerNames(layers.stream().map(l -> l.getProduct().getName()).toList())
+                .glassLayerPrices(glassPrices)
                 .build();
     }
 
@@ -173,6 +182,7 @@ public class SteklopaketPricingService {
         entity.setPackageMeters(snapshot.getPackageMeters());
         entity.setMeterPrice(snapshot.getMeterPrice());
         entity.setGlassAmount(snapshot.getGlassAmount());
+        entity.setGlassLayerPrices(SteklopaketMath.joinPrices(snapshot.getGlassLayerPrices()));
         entity.setAssemblyAmount(snapshot.getAssemblyAmount());
         entity.setGlassThicknessMm(snapshot.getGlassThicknessMm());
         entity.setGlassLayers(snapshot.getGlassLayers());
@@ -180,6 +190,140 @@ public class SteklopaketPricingService {
         entity.setPriceCost(snapshot.getUnitCost());
         entity.setPriceNote(snapshot.getPriceNote());
         entity.setCutCategory(null);
+    }
+
+    public record ShatlankaLine(String key, String name, String unit, BigDecimal auto, BigDecimal qty,
+                                BigDecimal price, BigDecimal sum) {
+    }
+
+    /** Summalar buyurtma valyutasida. piecesMm — kesish uchun kesmalar. */
+    public record ShatlankaCalc(BigDecimal meters, List<ShatlankaLine> lines, BigDecimal total, List<Integer> piecesMm) {
+    }
+
+    public boolean isShatlanka(Goods goods) {
+        return goods != null && goods.getName() != null && goods.getName().toLowerCase().contains("shatlanka");
+    }
+
+    public ShatlankaMath.Drawing readShatlanka(String json) {
+        ShatlankaMath.Drawing drawing;
+        try {
+            drawing = objectMapper.readValue(json, ShatlankaMath.Drawing.class);
+        } catch (Exception e) {
+            throw new BadRequestException("Shatlanka chizmasi o‘qilmadi");
+        }
+        return normalizeShatlanka(drawing);
+    }
+
+    public ShatlankaMath.Drawing normalizeShatlanka(ShatlankaMath.Drawing drawing) {
+        try {
+            return ShatlankaMath.normalize(drawing);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage());
+        }
+    }
+
+    public String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            throw new BadRequestException("Shatlanka saqlanmadi");
+        }
+    }
+
+    public ShatlankaMath.Result shatlankaGeometry(SaleOrderItem item, ShatlankaMath.Drawing drawing) {
+        int inset = 2 * (item.getSealantDepthMm() != null ? item.getSealantDepthMm() : 0);
+        int widthMm = item.getWidth().multiply(BigDecimal.TEN).intValue() - inset;
+        int heightMm = item.getHeight().multiply(BigDecimal.TEN).intValue() - inset;
+        return ShatlankaMath.calculate(drawing, widthMm, heightMm, settings().shatlankaDeductOrZero());
+    }
+
+    public ShatlankaCalc shatlankaCalc(SaleOrderItem item, ShatlankaMath.Drawing drawing) {
+        SaleOrder order = item.getSaleOrder();
+        Goods profile = goodsRepository.findById(drawing.profileId())
+                .orElseThrow(() -> new ResourceNotFoundException("Shatlanka profili topilmadi"));
+        if (!isShatlanka(profile)) {
+            throw new BadRequestException("Profil sifatida faqat shatlanka mahsuloti tanlanadi");
+        }
+        Client client = order.getClient();
+        Long groupId = client != null && client.getClientGroup() != null ? client.getClientGroup().getId() : null;
+        Currency currency = order.currencyOrBase();
+        BigDecimal rate = order.getExchangeRate();
+        ShatlankaMath.Result geometry = shatlankaGeometry(item, drawing);
+        SteklopaketTariff tariff = tariffFor(profile.getId(), groupId);
+        BigDecimal meterPrice = toOrder(tariff.getPricePerMeter(), tariff.getCurrency(), currency, rate);
+        List<ShatlankaLine> lines = new ArrayList<>();
+        lines.add(new ShatlankaLine("PROFILE", profile.getName(), "m", geometry.meters(), geometry.meters(),
+                meterPrice, geometry.meters().multiply(meterPrice).setScale(2, RoundingMode.HALF_UP)));
+        SteklopaketSetting setting = settings();
+        addPart(lines, "CROSS", setting.getCrossGoods(), geometry.cross(), drawing, currency, rate);
+        addPart(lines, "TEE", setting.getTeeGoods(), geometry.tee(), drawing, currency, rate);
+        addPart(lines, "END", setting.getEndGoods(), geometry.connectorEnds(), drawing, currency, rate);
+        addPart(lines, "SCREW", setting.getScrewGoods(), geometry.screwEnds() * setting.screwsPerEndOrDefault(),
+                drawing, currency, rate);
+        BigDecimal total = lines.stream().map(ShatlankaLine::sum).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new ShatlankaCalc(geometry.meters(), lines, total.setScale(2, RoundingMode.HALF_UP), geometry.piecesMm());
+    }
+
+    private void addPart(List<ShatlankaLine> lines, String key, Goods goods, int auto, ShatlankaMath.Drawing drawing,
+                         Currency currency, BigDecimal rate) {
+        BigDecimal manual = drawing.parts().get(key);
+        BigDecimal qty = manual != null && manual.signum() >= 0 ? manual : BigDecimal.valueOf(auto);
+        if (goods == null || (auto == 0 && qty.signum() == 0)) {
+            return;
+        }
+        BigDecimal price = toOrder(goods.getPriceSelling(), goods.getPriceCurrency(), currency, rate);
+        lines.add(new ShatlankaLine(key, goods.getName(), "dona", BigDecimal.valueOf(auto), qty, price,
+                qty.multiply(price).setScale(2, RoundingMode.HALF_UP)));
+    }
+
+    /**
+     * Saqlangan chizmadan shatlanka summasini qayta hisoblaydi (o'lcham, mijoz yoki tarif o'zgarganda).
+     * Paket soni o'zgargan bo'lsa farq oxirgi variantga yoziladi.
+     */
+    public void applyShatlanka(SaleOrderItem item) {
+        if (item.getShatlanka() == null) {
+            item.setShatlankaCalc(null);
+            item.setShatlankaMeters(null);
+            item.setShatlankaAmount(null);
+            syncUnitPrice(item);
+            return;
+        }
+        ShatlankaMath.Drawing drawing = fitCount(readShatlanka(item.getShatlanka()), item.getCount());
+        ShatlankaCalc calc = shatlankaCalc(item, drawing);
+        item.setShatlanka(writeJson(drawing));
+        item.setShatlankaCalc(writeJson(calc.lines()));
+        item.setShatlankaMeters(calc.meters());
+        item.setShatlankaAmount(calc.total());
+        syncUnitPrice(item);
+    }
+
+    private ShatlankaMath.Drawing fitCount(ShatlankaMath.Drawing drawing, BigDecimal pieces) {
+        int target = pieces != null ? pieces.setScale(0, RoundingMode.CEILING).intValue() : 0;
+        int diff = target - ShatlankaMath.pieces(drawing);
+        if (diff == 0) {
+            return drawing;
+        }
+        List<ShatlankaMath.Variant> variants = new ArrayList<>(drawing.variants());
+        ShatlankaMath.Variant last = variants.get(variants.size() - 1);
+        if (last.count() + diff < 1) {
+            throw new BadRequestException("Shatlanka variantlari soni paket soniga mos emas. Chizmani tuzating.");
+        }
+        variants.set(variants.size() - 1, new ShatlankaMath.Variant(last.count() + diff, last.ends(), last.lines()));
+        return new ShatlankaMath.Drawing(drawing.profileId(), variants, drawing.parts());
+    }
+
+    /** Qator narxi = (oyna + yig'ish + shatlanka) / dona. */
+    public static void syncUnitPrice(SaleOrderItem item) {
+        BigDecimal pieces = item.getCount();
+        if (pieces == null || pieces.signum() <= 0) {
+            return;
+        }
+        BigDecimal total = nz(item.getGlassAmount()).add(nz(item.getAssemblyAmount())).add(nz(item.getShatlankaAmount()));
+        item.setPriceSelling(total.divide(pieces, 4, RoundingMode.HALF_UP));
+    }
+
+    private static BigDecimal nz(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
     }
 
     public void repriceOrder(SaleOrder order) {
@@ -209,6 +353,9 @@ public class SteklopaketPricingService {
                     null);
             copy(item, snapshot);
             item.setClient(order.getClient());
+            if (item.getShatlanka() != null) {
+                applyShatlanka(item);
+            }
             itemRepository.save(item);
         }
     }
@@ -326,7 +473,14 @@ public class SteklopaketPricingService {
                 .orElseThrow(() -> new BadRequestException("Chita uchun standart tarif yo‘q"));
     }
 
-    private BigDecimal unitCost(Goods goods, Long warehouseId) {
+    private BigDecimal consumableCost(Goods goods, BigDecimal kg, Long warehouseId) {
+        if (goods == null || kg == null || kg.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return kg.multiply(unitCost(goods, warehouseId));
+    }
+
+    public BigDecimal unitCost(Goods goods, Long warehouseId) {
         if (warehouseId != null) {
             BigDecimal stock = stockService.getUnitCost(goods.getId(), warehouseId);
             if (stock != null && stock.signum() > 0) {

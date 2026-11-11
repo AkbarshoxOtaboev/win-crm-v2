@@ -2,6 +2,7 @@ package uz.script.wincrm.steklopaket;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -27,6 +28,7 @@ public final class SteklopaketMath {
             BigDecimal meterTariff,
             BigDecimal wastePct,
             BigDecimal sealantGramsPerMeter,
+            BigDecimal desiccantGramsPerMeter,
             BigDecimal unitCost
     ) {
     }
@@ -44,6 +46,7 @@ public final class SteklopaketMath {
             int glassLayers,
             BigDecimal chitaMeters,
             BigDecimal sealantKg,
+            BigDecimal desiccantKg,
             BigDecimal cost
     ) {
     }
@@ -53,6 +56,29 @@ public final class SteklopaketMath {
                 .multiply(TWO)
                 .multiply(pieces)
                 .divide(HUNDRED, 4, RoundingMode.HALF_UP);
+    }
+
+    /** Har bir oyna qatlami o'z kv narxida: Σ kv × narx. */
+    public static BigDecimal glassAmount(BigDecimal areaTotal, List<BigDecimal> layerPrices) {
+        BigDecimal sum = BigDecimal.ZERO;
+        for (BigDecimal price : layerPrices) {
+            sum = sum.add(areaTotal.multiply(price));
+        }
+        return sum.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public static String joinPrices(List<BigDecimal> prices) {
+        if (prices == null || prices.isEmpty()) {
+            return null;
+        }
+        return String.join(",", prices.stream().map(p -> p.stripTrailingZeros().toPlainString()).toList());
+    }
+
+    public static List<BigDecimal> parsePrices(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        return Arrays.stream(text.split(",")).map(String::trim).map(BigDecimal::new).toList();
     }
 
     public static Result price(BigDecimal widthCm, BigDecimal heightCm, BigDecimal pieces,
@@ -65,6 +91,7 @@ public final class SteklopaketMath {
         BigDecimal glassThick = BigDecimal.ZERO;
         BigDecimal chitaMeters = BigDecimal.ZERO;
         BigDecimal sealantKg = BigDecimal.ZERO;
+        BigDecimal desiccantKg = BigDecimal.ZERO;
         BigDecimal cost = BigDecimal.ZERO;
         int glassLayers = 0;
         for (Layer layer : layers) {
@@ -91,6 +118,10 @@ public final class SteklopaketMath {
                             .divide(THOUSAND, 6, RoundingMode.HALF_UP);
                     sealantKg = sealantKg.add(kg);
                 }
+                if (layer.desiccantGramsPerMeter() != null && layer.desiccantGramsPerMeter().signum() > 0) {
+                    desiccantKg = desiccantKg.add(meters.multiply(layer.desiccantGramsPerMeter())
+                            .divide(THOUSAND, 6, RoundingMode.HALF_UP));
+                }
             }
         }
         BigDecimal assembly = meters.multiply(meterPrice).setScale(2, RoundingMode.HALF_UP);
@@ -109,6 +140,7 @@ public final class SteklopaketMath {
                 glassLayers,
                 chitaMeters.setScale(4, RoundingMode.HALF_UP),
                 sealantKg.setScale(4, RoundingMode.HALF_UP),
+                desiccantKg.setScale(4, RoundingMode.HALF_UP),
                 cost.setScale(2, RoundingMode.HALF_UP)
         );
     }

@@ -28,6 +28,7 @@ export interface Goods {
   height?: number
   /** Oyna qalinligi (mm) */
   thickness?: number
+  lengthMm?: number | null
   /** 1 kv.m vazni (kg) */
   weightPerSqm?: number
   status?: string
