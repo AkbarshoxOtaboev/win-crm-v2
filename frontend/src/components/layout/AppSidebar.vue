@@ -1,7 +1,7 @@
 <template>
   <aside
     :class="[
-      'fixed flex flex-col mt-0 top-0 px-5 start-0 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-screen transition-all duration-300 ease-in-out z-99999 border-e border-gray-200',
+      'fixed flex flex-col mt-0 top-0 px-5 start-0 bg-white dark:bg-gray-900 dark:border-gray-800 text-gray-900 h-screen transition-all duration-300 ease-in-out z-50 border-e border-gray-200',
       {
         'xl:w-[290px]': isExpanded || isMobileOpen || isHovered,
         'xl:w-[90px]': !isExpanded && !isHovered,
@@ -10,8 +10,6 @@
         'xl:translate-x-0': true,
       },
     ]"
-    @mouseenter="revealSidebar"
-    @mouseleave="scheduleSidebarClose"
   >
     <div
       :class="[
@@ -241,6 +239,7 @@ import {
   HardHat,
   History,
   Scissors,
+  Layers,
   LayoutGrid,
   List,
   Package,
@@ -251,6 +250,7 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  Tags,
   TrendingUp,
   ChartLine,
   Landmark,
@@ -280,7 +280,7 @@ const { t } = useI18n()
 const route = useRoute()
 const auth = useAuthStore()
 
-const { isExpanded, isMobileOpen, isHovered, isPinned, openSubmenu, revealSidebar, scheduleSidebarClose } = useSidebar()
+const { isExpanded, isMobileOpen, isHovered, isPinned, openSubmenu } = useSidebar()
 
 const isSalesOrdersPath = (path: string) =>
   path === '/sales' || path.startsWith('/sales/create') || /^\/sales\/\d+(?:\/|$)/.test(path)
@@ -455,19 +455,29 @@ const rawMenuGroups = computed<MenuGroup[]>(() => {
           { name: t('nav.stockHistory'), path: '/stock/history', icon: History, perm: ['STOCK_HISTORIES_VIEW'] },
           { name: t('nav.inventory'), path: '/inventory', icon: Files, perm: ['INVENTORY_VIEW'] },
           { name: t('nav.transfers'), path: '/stock/transfers', icon: ArrowLeftRight, perm: ['STOCK_VIEW'] },
-          { name: t('nav.warehouses'), path: '/warehouses', icon: Package, perm: ['WAREHOUSE_VIEW'] },
           { name: t('nav.goods'), path: '/goods', icon: BoxIcon, perm: ['GOODS_VIEW'] },
-          { name: t('nav.steklopaketFormulas'), path: '/steklopaket/formulas', icon: BoxIcon, perm: ['GOODS_VIEW', 'SALE_ORDER_CREATE'] },
-          ...(auth.canManageTariffs
-            ? [{ name: t('nav.steklopaketTariffs'), path: '/steklopaket/tariffs', icon: BoxIcon }]
-            : []),
         ],
       },
       productionItem,
       finishedGoodsItem,
       ...(auth.canAccessTransport ? [transportItem] : []),
       paymentsItem,
-      { icon: Wrench, name: t('nav.services'), path: '/services', perm: ['GOODS_VIEW'] },
+      {
+        icon: Wrench,
+        name: t('nav.services'),
+        subItems: [
+          { name: t('nav.services'), path: '/services', icon: Wrench, exact: true, perm: ['GOODS_VIEW'] },
+          {
+            name: t('nav.steklopaketFormulas'),
+            path: '/steklopaket/formulas',
+            icon: Layers,
+            perm: ['GOODS_VIEW', 'SALE_ORDER_CREATE'],
+          },
+          ...(auth.canManageTariffs
+            ? [{ name: t('nav.steklopaketTariffs'), path: '/steklopaket/tariffs', icon: Tags }]
+            : []),
+        ],
+      },
       { icon: UserGroupIcon, name: t('nav.clients'), path: '/clients', perm: ['CLIENT_VIEW'] },
       ...(auth.canManageEmployees
         ? [{ icon: UserCircleIcon, name: t('nav.employees'), path: '/employees' }]
@@ -501,6 +511,7 @@ const rawMenuGroups = computed<MenuGroup[]>(() => {
                 { name: t('nav.roles'), path: '/settings/roles', icon: Shield },
                 { name: t('nav.discountRules'), path: '/settings/discount-rules', icon: Percent },
                 { name: t('nav.filials'), path: '/settings/filials', icon: Building2 },
+                { name: t('nav.warehouses'), path: '/warehouses', icon: Package, perm: ['WAREHOUSE_VIEW'] },
                 { name: t('nav.company'), path: '/settings/company', icon: Files },
                 { name: t('nav.telegram'), path: '/settings/telegram', icon: Plug },
                 { name: t('nav.eskiz'), path: '/settings/eskiz', icon: Send },

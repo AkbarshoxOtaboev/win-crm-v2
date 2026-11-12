@@ -103,12 +103,8 @@ export function useSidebarProvider() {
   }
 
   const scheduleSidebarClose = () => {
+    // Hover bilan avtomatik yopilish o‘chirilgan — faqat pin/toggle orqali yopiladi.
     cancelSidebarClose()
-    if (isPinned.value) return
-    closeTimer = window.setTimeout(() => {
-      isHovered.value = false
-      if (window.innerWidth < 1280) isMobileOpen.value = false
-    }, 200)
   }
 
   const setIsHovered = (value: boolean) => {

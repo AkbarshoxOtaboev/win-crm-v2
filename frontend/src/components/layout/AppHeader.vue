@@ -1,6 +1,6 @@
 <template>
   <header
-    class="sticky top-0 flex w-full bg-white border-gray-200 z-[100000] dark:border-gray-800 dark:bg-gray-900 xl:border-b"
+    class="sticky top-0 flex w-full bg-white border-gray-200 z-40 dark:border-gray-800 dark:bg-gray-900 xl:border-b"
   >
     <div class="flex flex-col items-center justify-between grow xl:flex-row xl:px-6">
       <div
@@ -63,15 +63,6 @@
             />
           </svg>
         </button>
-        <button
-          type="button"
-          aria-hidden="true"
-          tabindex="-1"
-          @click="togglePin"
-          @mouseenter="revealSidebar"
-          @mouseleave="scheduleSidebarClose"
-          class="absolute inset-0 z-10 cursor-pointer opacity-0 [@media(hover:hover)]:block"
-        ></button>
         </span>
         <HeaderLogo />
         <button
@@ -121,7 +112,7 @@ import HeaderQuickActions from './header/HeaderQuickActions.vue'
 import FxRatesWidget from './header/FxRatesWidget.vue'
 import UserMenu from './header/UserMenu.vue'
 
-const { isMobileOpen, isPinned, togglePin, revealSidebar, scheduleSidebarClose } = useSidebar()
+const { isMobileOpen, isPinned, togglePin } = useSidebar()
 
 const isApplicationMenuOpen = ref(false)
 

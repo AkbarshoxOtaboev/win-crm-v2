@@ -1513,4 +1513,8 @@ input[type='time']::-webkit-calendar-picker-indicator {
   -webkit-appearance: auto !important;
 }
 
+/* SweetAlert2 — sidebar/header ustida (default 1060 past) */
+div.swal2-container {
+  z-index: 100100 !important;
+}
 

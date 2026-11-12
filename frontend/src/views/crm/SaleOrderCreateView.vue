@@ -9,15 +9,8 @@
       <div v-if="error" class="err mx-5 mt-5 mb-4">{{ error }}</div>
       <div v-if="orderFinal" class="warn mx-5 mt-5 mb-4">{{ t('saleOrderCreate.finalOrderHint') }}</div>
 
-      <div class="p-5">
+      <div class="header-block px-5">
         <div class="type-row type-row-main">
-          <div class="step-head">
-            <span class="step-num" :class="{ done: !!form.saleType }">
-              <Check v-if="form.saleType" class="h-3.5 w-3.5" />
-              <template v-else>1</template>
-            </span>
-            <span class="step-title">{{ t('saleOrderCreate.saleTypeTitle') }}</span>
-          </div>
           <div
             class="type-toggle"
             role="radiogroup"
@@ -49,8 +42,31 @@
               {{ t('saleOrderCreate.wholesale') }}
             </button>
           </div>
+          <div class="client-inline">
+            <SearchableSelect
+              v-model="form.clientId"
+              :options="clientOptions"
+              :placeholder="t('saleOrderCreate.selectClient')"
+              :search-placeholder="t('saleOrderCreate.clientSearch')"
+            >
+              <template #action>
+                <span
+                  class="product-add"
+                  role="button"
+                  tabindex="0"
+                  :title="t('saleOrderCreate.newClient')"
+                  :aria-label="t('saleOrderCreate.newClient')"
+                  @click="openClientModal"
+                  @keydown.enter.prevent="openClientModal"
+                  @keydown.space.prevent="openClientModal"
+                >
+                  <Plus class="product-add-icon" />
+                </span>
+              </template>
+            </SearchableSelect>
+          </div>
           <div
-            class="type-toggle cur-toggle"
+            class="type-toggle cur-toggle cur-icons"
             role="radiogroup"
             :aria-label="t('saleOrderCreate.currency')"
             :title="draftItems.length > 0 ? t('saleOrderCreate.currencyLocked') : undefined"
@@ -60,13 +76,16 @@
               :key="c"
               type="button"
               role="radio"
-              class="type-btn"
+              class="type-btn cur-icon-btn"
               :class="{ active: form.currency === c }"
               :aria-checked="form.currency === c"
+              :aria-label="t(`exchangeRates.currencies.${c}`)"
+              :title="t(`exchangeRates.currencies.${c}`)"
               :disabled="draftItems.length > 0"
               @click="form.currency = c"
             >
-              {{ t(`exchangeRates.currencies.${c}`) }}
+              <Banknote v-if="c === 'UZS'" class="h-4 w-4" />
+              <DollarSign v-else class="h-4 w-4" />
             </button>
           </div>
           <label class="warehouse-compact">
@@ -83,13 +102,21 @@
               <option v-for="w in activeWarehouses" :key="w.id" :value="w.id">{{ w.name }}</option>
             </select>
           </label>
-          <label class="date-compact lbl">
-            {{ t('saleOrderCreate.todayDate') }}
+          <label class="date-compact" :title="t('saleOrderCreate.todayDate')">
             <DateField
               v-model="form.orderDate"
               required
               class="field"
               :aria-label="t('saleOrderCreate.todayDate')"
+            />
+          </label>
+          <label class="date-compact due-inline" :title="t('saleOrderCreate.dueDate')">
+            <DateField
+              v-model="form.plannedReadyDate"
+              required
+              class="field"
+              :min="form.orderDate || undefined"
+              :aria-label="t('saleOrderCreate.dueDate')"
             />
           </label>
           <label class="seller-inline seller-compact">
@@ -106,58 +133,28 @@
           </label>
         </div>
 
+        <div v-if="form.clientId > 0" class="client-debt-line">
+          <p v-if="balanceError" class="client-debt">{{ balanceError }}</p>
+          <p v-else class="client-debt">
+            {{ t('saleOrderCreate.debt') }}: {{ clientDebtLine }}
+          </p>
+        </div>
+
         <div v-if="!form.saleType && !isEdit" class="type-empty">
           <span class="type-empty-icon"><UserRound class="h-5 w-5" /></span>
           {{ t('saleOrderCreate.chooseSaleTypeFirst') }}
         </div>
-
-        <Transition name="reveal">
-        <div v-if="form.saleType" class="mt-6">
-        <div class="details-grid">
-          <label class="lbl span-2">
-            {{ t('common.client') }}
-            <div class="client-row">
-              <SearchableSelect
-                v-model="form.clientId"
-                :options="clientOptions"
-                :placeholder="t('saleOrderCreate.selectClient')"
-                :search-placeholder="t('saleOrderCreate.clientSearch')"
-              />
-              <button
-                type="button"
-                class="ghost client-add"
-                :title="t('saleOrderCreate.newClient')"
-                @click="openClientModal"
-              >
-                {{ t('saleOrderCreate.addClient') }}
-              </button>
-              <label class="date-compact due-inline lbl">
-                {{ t('saleOrderCreate.dueDate') }}
-                <DateField
-                  v-model="form.plannedReadyDate"
-                  required
-                  class="field"
-                  :min="form.orderDate || undefined"
-                  :aria-label="t('saleOrderCreate.dueDate')"
-                />
-              </label>
-            </div>
-            <p v-if="form.clientId > 0 && balanceError" class="client-debt">{{ balanceError }}</p>
-            <p v-else-if="form.clientId > 0" class="client-debt">
-              {{ t('saleOrderCreate.debt') }}: {{ clientDebtLine }}
-            </p>
-          </label>
-        </div>
-        </div>
-        </Transition>
       </div>
 
       <template v-if="form.saleType">
       <p v-if="orderFinal" class="items-locked">{{ t('saleOrderCreate.itemsLocked') }}</p>
       <div v-else class="item-form-block border-b border-gray-100">
-        <div class="kind-line">
-          <span class="kind-label">{{ t('saleOrderCreate.itemType') }}</span>
-          <div class="kind-toggle" role="group">
+        <div class="form-row" @keydown.enter="onItemFormEnter">
+          <div
+            class="kind-toggle"
+            role="group"
+            :aria-label="t('saleOrderCreate.itemType')"
+          >
               <button
                 type="button"
                 class="kind-btn"
@@ -178,29 +175,7 @@
                 <Scissors class="h-4 w-4" />
                 {{ t('saleOrderCreate.kindCut') }}
               </button>
-              <button
-                type="button"
-                class="kind-btn"
-                :class="{ active: itemKind === 'PACKAGE' }"
-                :aria-pressed="itemKind === 'PACKAGE'"
-                @click="itemKind = 'PACKAGE'"
-              >
-                <Boxes class="h-4 w-4" />
-                {{ t('steklopaket.kind') }}
-              </button>
-              <button
-                type="button"
-                class="kind-btn"
-                :class="{ active: itemKind === 'SERVICE' }"
-                :aria-pressed="itemKind === 'SERVICE'"
-                @click="itemKind = 'SERVICE'"
-              >
-                <Wrench class="h-4 w-4" />
-                {{ t('saleOrderCreate.kindService') }}
-              </button>
           </div>
-        </div>
-        <div class="form-row" @keydown.enter="onItemFormEnter">
           <template v-if="itemKind === 'CUT'">
             <label class="lbl cut-category">
               {{ t('goods.category') }}
@@ -255,14 +230,20 @@
                 {{ t('saleOrderCreate.kvm') }}
                 <input :value="isGlassPackage(glassLayers) ? formatFixed(computedKvm, 3) : formatNum(computedKvm)" class="field" readonly />
               </label>
-              <label class="lbl field-sm">
-                {{ t('saleOrderCreate.weight') }}
-                <input :value="computedWeight != null ? formatFixed(computedWeight, 2) : '—'" class="field" readonly />
-              </label>
             </template>
             <div class="form-add">
-              <button type="button" class="btn" :disabled="saving || !canAddItem" @click="onAddItem">
-                {{ t('saleOrderCreate.addItem') }}
+              <button
+                type="button"
+                class="btn-outline-success"
+                :disabled="saving || !canAddItem"
+                :title="t('saleOrderCreate.addItem')"
+                :aria-label="t('saleOrderCreate.addItem')"
+                @click="onAddItem"
+              >
+                <span class="add-cart-icon" aria-hidden="true">
+                  <ShoppingCart class="add-cart" />
+                  <span class="add-cart-badge"><Plus class="add-cart-plus" /></span>
+                </span>
               </button>
             </div>
           </template>
@@ -338,8 +319,18 @@
               <input :value="amt(computedSum)" class="field" readonly />
             </label>
             <div class="form-add">
-              <button type="button" class="btn" :disabled="saving || !canAddItem" @click="onAddItem">
-                {{ t('saleOrderCreate.addItem') }}
+              <button
+                type="button"
+                class="btn-outline-success"
+                :disabled="saving || !canAddItem"
+                :title="t('saleOrderCreate.addItem')"
+                :aria-label="t('saleOrderCreate.addItem')"
+                @click="onAddItem"
+              >
+                <span class="add-cart-icon" aria-hidden="true">
+                  <ShoppingCart class="add-cart" />
+                  <span class="add-cart-badge"><Plus class="add-cart-plus" /></span>
+                </span>
               </button>
             </div>
           </template>
@@ -359,8 +350,18 @@
               <input :value="amt(computedSum)" class="field" readonly />
             </label>
             <div class="form-add">
-              <button type="button" class="btn" :disabled="saving || !canAddItem" @click="onAddItem">
-                {{ t('saleOrderCreate.addItem') }}
+              <button
+                type="button"
+                class="btn-outline-success"
+                :disabled="saving || !canAddItem"
+                :title="t('saleOrderCreate.addItem')"
+                :aria-label="t('saleOrderCreate.addItem')"
+                @click="onAddItem"
+              >
+                <span class="add-cart-icon" aria-hidden="true">
+                  <ShoppingCart class="add-cart" />
+                  <span class="add-cart-badge"><Plus class="add-cart-plus" /></span>
+                </span>
               </button>
             </div>
           </template>
@@ -404,6 +405,7 @@
         <div class="items-board">
           <div v-if="displayItems.length" class="items-head">
             <span />
+            <span>{{ t('goods.category') }}</span>
             <span>{{ t('common.product') }}</span>
             <span>{{ t('saleOrderCreate.colSize') }}</span>
             <span>{{ t('common.count') }}</span>
@@ -431,6 +433,10 @@
                 />
                 {{ idx + 1 }}
               </span>
+              <div class="c-kind">
+                <span class="cell-label">{{ t('goods.category') }}</span>
+                <span class="kind-badge" :class="rowKind(row).cls">{{ rowKind(row).label }}</span>
+              </div>
               <div class="c-product">
                 <button
                   v-if="row.formulaId"
@@ -442,7 +448,6 @@
                 >
                   <ChevronRight class="h-4 w-4" :class="{ open: expandedKeys.includes(row.key) }" />
                 </button>
-                <span class="kind-badge" :class="rowKind(row).cls">{{ rowKind(row).label }}</span>
                 <div class="product-name" :class="{ short: stockIsShort(row) }">
                   <span v-if="row.formulaId" class="font-medium text-gray-800 dark:text-white/90">{{ rowTitle(row) }}</span>
                   <SearchableSelect
@@ -599,6 +604,7 @@
           </article>
           <div v-if="displayItems.length" class="items-foot">
             <span class="c-idx" />
+            <span class="c-kind" />
             <span class="c-product">{{ t('saleOrderCreate.itemsTotal') }}</span>
             <span class="c-size" />
             <span class="c-qty">
@@ -845,13 +851,16 @@ import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import SearchableSelect from '@/components/crm/SearchableSelect.vue'
 import {
+  Banknote,
   Boxes,
-  Check,
   CheckCheck,
+  DollarSign,
   Magnet,
   Package,
   Scissors,
   ShoppingBag,
+  ShoppingCart,
+  Plus,
   UserRound,
   ChevronRight,
   MoreHorizontal,
@@ -2923,12 +2932,37 @@ async function onCreateClient() {
 .title { font-size: 1.125rem; font-weight: 600; color: #1f2937; }
 .sub { margin-top: 0.25rem; font-size: 0.875rem; color: #6b7280; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.25rem 1.25rem 1rem; border-bottom: 1px solid #f3f4f6; }
-.item-form-block { padding: 0.85rem 1.25rem 1rem; }
-.form-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.45rem 0.5rem; width: 100%; }
-.lbl { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; font-weight: 500; color: #6b7280; }
-.kind-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 0.7rem; }
-.cut-category { flex: 0 1 18rem; width: 18rem; min-width: 14rem; max-width: 100%; }
-.kind-label { font-size: 0.75rem; font-weight: 500; color: #6b7280; white-space: nowrap; }
+.header-block { padding-top: 0.85rem; padding-bottom: 0.5rem; }
+.item-form-block { padding: 0.5rem 1.25rem; }
+.form-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 0.35rem 0.4rem;
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 0.1rem;
+}
+.lbl { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.7rem; font-weight: 500; color: #6b7280; min-width: 0; }
+.form-row > .lbl {
+  flex: 1 1 0;
+  white-space: nowrap;
+  min-width: 0;
+}
+.cut-category { flex: 1.6 1 0; min-width: 8rem; max-width: none; width: auto; }
+.product-pick { flex: 2 1 0; min-width: 10rem; }
+.form-row > .kind-toggle {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  height: 2.5rem;
+  box-sizing: border-box;
+  margin: 0;
+}
+.form-row > .kind-toggle .kind-btn {
+  height: 100%;
+  padding: 0 0.55rem;
+  font-size: 0.75rem;
+}
 .cut-block-hint { margin-top: 0.45rem; font-size: 0.75rem; color: #475467; }
 .product-pick { flex: 1 1 auto; min-width: 12rem; }
 .product-stack { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 0.45rem; min-width: 0; }
@@ -2940,21 +2974,128 @@ async function onCreateClient() {
 .stack-top .field-xs { flex: 0 1 4.5rem; width: auto; min-width: 3.5rem; }
 .stack-top .field-sm { flex: 1 1 5rem; width: auto; min-width: 4.25rem; }
 .stack-top .field-md { flex: 1 1 6.5rem; width: auto; min-width: 5.5rem; }
-.field-xs { flex: 0 1 5rem; width: 5rem; min-width: 4.25rem; }
-.field-sm { flex: 0 1 6rem; width: 6rem; min-width: 5rem; }
-.field-md { flex: 0 1 8rem; width: 8rem; min-width: 6.5rem; }
-.form-add { flex: 0 0 auto; display: flex; align-items: flex-end; margin-left: auto; }
+.field-xs { flex: 0.7 1 0; min-width: 3.25rem; width: auto; }
+.field-sm { flex: 0.9 1 0; min-width: 4rem; width: auto; }
+.field-md { flex: 1.2 1 0; min-width: 5.25rem; width: auto; }
+.form-add { flex: 0 0 auto; display: flex; align-items: flex-end; margin-left: 0; }
+.btn-outline-success {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  width: 2.75rem;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid #12b76a;
+  background: transparent;
+  color: #12b76a;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.btn-outline-success:hover:not(:disabled) {
+  background: #12b76a;
+  color: #fff;
+}
+.btn-outline-success:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.add-cart-icon {
+  position: relative;
+  display: inline-flex;
+  width: 1.35rem;
+  height: 1.2rem;
+}
+.add-cart {
+  width: 1.2rem;
+  height: 1.2rem;
+  stroke-width: 2;
+}
+.add-cart-badge {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.28rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 9999px;
+  background: currentColor;
+  color: inherit;
+}
+.add-cart-plus {
+  width: 0.55rem;
+  height: 0.55rem;
+  stroke-width: 3;
+  color: #fff;
+}
+.btn-outline-success:hover:not(:disabled) .add-cart-badge {
+  background: #fff;
+}
+.btn-outline-success:hover:not(:disabled) .add-cart-plus {
+  color: #12b76a;
+}
+.dark .btn-outline-success {
+  border-color: #32d583;
+  color: #32d583;
+}
+.dark .btn-outline-success:hover:not(:disabled) {
+  background: #12b76a;
+  border-color: #12b76a;
+  color: #fff;
+}
 .field-xs .field,
 .field-sm .field,
 .field-md .field { padding: 0 0.45rem; font-size: 0.8125rem; }
 /* SearchableSelect (2.75rem) → form .field (2.5rem) bilan teng */
 .form-row :deep(.field-btn) { height: 2.5rem; }
-.form-row .kind-toggle { height: auto; }
 .form-row .btn { height: 2.5rem; }
 .form-row .field { height: 2.5rem; }
 .client-row { display: flex; align-items: flex-end; gap: 0.5rem; }
 .client-row > :first-child { flex: 1; min-width: 0; }
-.client-add { flex-shrink: 0; white-space: nowrap; }
+.client-inline {
+  display: flex;
+  align-items: center;
+  flex: 1 1 14rem;
+  min-width: 12rem;
+  max-width: 22rem;
+  height: 2.5rem;
+}
+.client-inline > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+.client-inline :deep(.field-btn) {
+  width: 100%;
+  height: 100%;
+}
+.product-add {
+  display: inline-flex;
+  height: 1.25rem;
+  width: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 0;
+  background: #eff4ff;
+  color: #465fff;
+  cursor: pointer;
+  user-select: none;
+}
+.product-add-icon { width: 0.85rem; height: 0.85rem; stroke-width: 2.5; }
+.product-add:hover { background: #465fff; color: #fff; }
+.dark .product-add { background: rgba(70, 95, 255, 0.18); color: #8098ff; }
+.dark .product-add:hover { background: #465fff; color: #fff; }
+.client-debt-line { margin-top: 0.5rem; }
+.client-debt {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #dc2626;
+}
+.dark .client-debt { color: #f87171; }
 .field { height: 2.5rem; width: 100%; border-radius: 0.5rem; border: 1px solid #d1d5db; background: #fff; padding: 0 0.75rem; font-size: 0.875rem; }
 .field:disabled, .field[readonly] { background: #f9fafb; color: #374151; }
 .btn { display: inline-flex; height: 2.5rem; align-items: center; border-radius: 0.5rem; background: #465fff; padding: 0 1.25rem; font-size: 0.875rem; font-weight: 500; color: #fff; white-space: nowrap; }
@@ -3012,7 +3153,6 @@ async function onCreateClient() {
 .dark .row-picked { background: rgb(70 95 255 / 8%); }
 .copy-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.75rem; padding: 0.75rem 1.25rem; border-top: 1px solid #f3f4f6; }
 .copy-note { margin: 0; font-size: 0.75rem; font-weight: 600; color: #dc2626; }
-.dark .client-debt { color: #f87171; }
 .total-field { font-size: 1rem; font-weight: 600; }
 .kind-toggle { display: inline-flex; flex-wrap: nowrap; align-items: flex-start; height: auto; border-radius: 0.5rem; border: 1px solid #d1d5db; background: #f9fafb; padding: 0.2rem; gap: 0.2rem; }
 .kind-btn { display: inline-flex; align-items: center; gap: 0.35rem; height: 2.1rem; border-radius: 0.375rem; padding: 0 0.75rem; font-size: 0.8125rem; font-weight: 500; color: #6b7280; white-space: nowrap; transition: background 0.15s ease, color 0.15s ease; }
@@ -3031,9 +3171,14 @@ async function onCreateClient() {
 .item-main,
 .items-foot {
   display: grid;
-  grid-template-columns: 3.75rem minmax(0, 1.8fr) 7.75rem 6.5rem 9.5rem 7.25rem 4.25rem 2.5rem;
+  grid-template-columns: 3.75rem 7.5rem minmax(0, 1.8fr) 7.75rem 6.5rem 9.5rem 7.25rem 4.25rem 2.5rem;
   column-gap: 0.65rem;
   align-items: center;
+}
+.c-kind {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 .items-head { padding: 0.55rem 0.75rem; font-size: 0.75rem; font-weight: 500; color: #667085; }
 .item-card { border-bottom: 1px solid #f2f4f7; }
@@ -3081,13 +3226,14 @@ async function onCreateClient() {
     gap: 0.55rem 0.75rem;
   }
   .c-idx { order: 1; }
-  .c-product { order: 2; flex: 1 1 8rem; }
-  .c-menu { order: 3; }
+  .c-kind { order: 2; }
+  .c-product { order: 3; flex: 1 1 8rem; }
+  .c-menu { order: 4; }
   .c-size,
   .c-qty,
-  .c-weight { order: 4; flex: 1 1 5.5rem; }
-  .c-area { order: 5; flex: 1 1 9rem; }
-  .c-sum { order: 6; flex: 1 1 7rem; }
+  .c-weight { order: 5; flex: 1 1 5.5rem; }
+  .c-area { order: 6; flex: 1 1 9rem; }
+  .c-sum { order: 7; flex: 1 1 7rem; }
   .cell-label { display: block; margin-bottom: 0.15rem; font-size: 0.6875rem; font-weight: 600; color: #667085; }
   .items-foot {
     display: grid;
@@ -3159,30 +3305,44 @@ async function onCreateClient() {
 .details-grid .total-field { height: 2.5rem; font-size: 0.875rem; }
 .details-grid .pull-total-btn { height: 2.5rem; width: 2.5rem; }
 .details-grid .total-row { align-items: center; }
-.step-head { display: flex; align-items: center; gap: 0.625rem; margin: 0; flex-shrink: 0; align-self: center; }
-.step-num { display: inline-flex; height: 1.5rem; width: 1.5rem; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; background: #eff4ff; font-size: 0.75rem; font-weight: 700; color: #465fff; }
-.step-num.done { background: #465fff; color: #fff; }
-.step-title { font-size: 0.9375rem; font-weight: 600; color: #1f2937; white-space: nowrap; }
-.dark .step-num { background: rgb(70 95 255 / 15%); color: #9cb0ff; }
-.dark .step-num.done { background: #465fff; color: #fff; }
-.dark .step-title { color: rgba(255, 255, 255, 0.9); }
 .type-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
 .type-row-main {
   flex-wrap: nowrap;
   justify-content: flex-start;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.5rem 0.65rem;
+  height: 2.5rem;
+}
+.type-row-main > * {
+  height: 2.5rem;
+  margin: 0;
+  align-self: center;
 }
 .type-row-main .type-toggle {
   flex: 0 1 auto;
   min-width: 0;
   width: auto;
+  height: 2.5rem;
+  box-sizing: border-box;
+  padding: 0.15rem;
 }
 .type-row-main .cur-toggle { min-width: 0; }
+.type-row-main .cur-icons {
+  width: auto;
+  min-width: 0;
+  flex: 0 0 auto;
+}
 .type-row-main .type-btn {
   padding: 0 0.7rem;
   font-size: 0.8125rem;
   gap: 0.35rem;
+  height: 100%;
+  min-height: 0;
+}
+.type-row-main .cur-icon-btn {
+  width: 2.2rem;
+  min-width: 2.2rem;
+  padding: 0;
 }
 .type-toggle { display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; border-radius: 0.75rem; background: #f2f4f7; padding: 0.25rem; min-width: min(100%, 16rem); }
 .type-btn { display: inline-flex; height: 2.5rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.5rem; padding: 0 1.25rem; font-size: 0.875rem; font-weight: 600; color: #667085; white-space: nowrap; transition: background-color 0.15s, color 0.15s, box-shadow 0.15s; }
@@ -3216,8 +3376,14 @@ async function onCreateClient() {
 .details-grid .span-2 { grid-column: span 2 / span 2; }
 .details-grid .field { height: 2.5rem; }
 .details-grid :deep(.field-btn) { height: 2.5rem; }
-.details-grid .client-add { height: 2.5rem; }
-.warehouse-compact { flex: 0 0 auto; width: auto; max-width: min(100%, 28rem); margin: 0; }
+.warehouse-compact {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: min(100%, 28rem);
+  margin: 0;
+}
 .warehouse-compact .field {
   max-width: 100%;
   min-width: 0;
@@ -3225,45 +3391,40 @@ async function onCreateClient() {
   padding-inline: 0.65rem 1.75rem;
 }
 .date-compact {
+  display: flex;
+  align-items: center;
   flex: 0 0 auto;
   width: 9.75rem;
   min-width: 9.75rem;
   margin: 0;
 }
-.type-row-main .date-compact.lbl {
-  gap: 0.2rem;
-  font-size: 0.7rem;
-  line-height: 1.1;
-  color: #667085;
-}
-.client-row .due-inline.lbl {
-  gap: 0.2rem;
-  font-size: 0.7rem;
-  line-height: 1.1;
-  color: #667085;
-}
-.date-compact :deep(.date-field),
-.date-compact :deep(.field) {
+.type-row-main .warehouse-compact .field,
+.type-row-main .date-compact :deep(.date-field),
+.type-row-main .date-compact :deep(.field),
+.type-row-main .seller-compact .field {
   height: 2.5rem;
   width: 100%;
+  box-sizing: border-box;
+}
+.type-row-main .client-inline :deep(.field-btn) {
+  height: 2.5rem;
+  width: 100%;
+  box-sizing: border-box;
 }
 .type-row-main .seller-compact {
   margin-left: 0;
   order: 0;
+  display: flex;
+  align-items: center;
 }
-.type-row-main .seller-compact .field { height: 2.5rem; width: 100%; }
-.client-row .due-inline {
+.type-row-main .due-inline {
   flex-shrink: 0;
 }
-.client-row .due-inline :deep(.date-field),
-.client-row .due-inline :deep(.field) {
-  height: 2.5rem;
-}
 @media (max-width: 1280px) {
-  .type-row-main { flex-wrap: wrap; }
+  .type-row-main { flex-wrap: wrap; height: auto; min-height: 2.5rem; }
 }
 @media (max-width: 1100px) {
-  .type-row-main { flex-wrap: wrap; }
+  .type-row-main { flex-wrap: wrap; height: auto; min-height: 2.5rem; }
 }
 .details-notes { margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
 .reveal-enter-active { transition: opacity 0.2s ease, transform 0.2s ease; }
@@ -3274,7 +3435,8 @@ async function onCreateClient() {
 @media (max-width: 640px) {
   .details-grid { grid-template-columns: 1fr; }
   .details-grid .span-2 { grid-column: auto; }
-  .type-toggle, .warehouse-compact, .date-compact { width: 100%; max-width: none; min-width: 0; }
+  .type-toggle, .warehouse-compact, .date-compact, .client-inline { width: 100%; max-width: none; min-width: 0; }
+  .type-row-main .client-inline { max-width: none; }
   .type-row-main .seller-compact {
     width: 100%;
     min-width: 0;
@@ -3305,15 +3467,33 @@ async function onCreateClient() {
 .dark .total-hint, .dark .stock-hint, .dark .save-label { color: #9ca3af; }
 .dark .save-total { color: rgba(255, 255, 255, 0.92); }
 .dark .save-warn { color: #fbbf24; }
-.overlay { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.4); padding: 1rem; }
+.overlay { position: fixed; inset: 0; z-index: 100100; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.4); padding: 1rem; }
 .modal { width: 100%; max-width: 28rem; border-radius: 1rem; background: #fff; padding: 1.25rem; }
 @media (max-width: 1024px) {
-  .form-row { flex-wrap: wrap; }
-  .product-pick { flex: 1 1 100%; min-width: 0; }
-  .form-add { margin-left: 0; }
+  .form-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .product-pick { flex: 1 1 10rem; min-width: 8rem; }
+  .form-add { margin-left: auto; }
 }
 @media (max-width: 640px) {
-  .form-row > * { flex: 1 1 100%; width: auto; }
+  .form-row {
+    flex-wrap: wrap;
+  }
+  .form-row > .kind-toggle { width: 100%; }
+  .form-row > .lbl {
+    flex: 1 1 calc(50% - 0.4rem);
+    width: auto;
+    min-width: 6rem;
+    max-width: none;
+  }
+  .form-row > .form-add {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  .cut-category { flex: 1 1 100%; max-width: none; width: auto; }
   .client-row { flex-direction: column; }
 }
 </style>
