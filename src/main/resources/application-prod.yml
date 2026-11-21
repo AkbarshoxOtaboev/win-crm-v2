@@ -26,16 +26,21 @@ spring:
           lob:
             non_contextual_creation: true
     database: postgresql
-    open-in-view: false
+    # UI/security ko'p joyda User.roles ga murojaat qiladi; false bo'lsa LazyInitializationException
+    open-in-view: true
 
   data:
     redis:
-      host: ${REDIS_HOST}
+      host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
 
 server:
   port: ${SERVER_PORT:8081}
   forward-headers-strategy: framework
+  # Nginx / TLS orqasida to'g'ri scheme/host
+  # (X-Forwarded-* headerlar)
 
 springdoc:
   swagger-ui:

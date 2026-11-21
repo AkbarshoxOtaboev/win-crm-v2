@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
-# Run production JAR on VDS using .env next to this script's parent or CWD.
+# Run production JAR on VDS using .env next to repo root (or ENV_FILE / /opt/wincrm/.env).
+# Full guide: scripts/vds-deploy.md
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-ENV_FILE="${ENV_FILE:-$ROOT/.env}"
-if [[ ! -f "$ENV_FILE" ]]; then
-  echo "Missing $ENV_FILE — copy .env.example to .env and fill values."
+ENV_FILE="${ENV_FILE:-}"
+if [[ -z "$ENV_FILE" ]]; then
+  if [[ -f "$ROOT/.env" ]]; then
+    ENV_FILE="$ROOT/.env"
+  elif [[ -f /opt/wincrm/.env ]]; then
+    ENV_FILE=/opt/wincrm/.env
+  fi
+fi
+if [[ -z "${ENV_FILE:-}" || ! -f "$ENV_FILE" ]]; then
+  echo "Missing .env — copy .env.example → .env (see scripts/vds-deploy.md)."
   exit 1
 fi
 

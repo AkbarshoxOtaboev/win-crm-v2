@@ -13,7 +13,8 @@ import java.util.Optional;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
-    @EntityGraph(attributePaths = "filial")
+    /** roles/permissions ham graph da — prod (open-in-view=false) da LazyInitializationException oldini oladi */
+    @EntityGraph(attributePaths = {"filial", "roles", "roles.permissions", "warehouses"})
     Optional<User> findByUsername(String username);
     @EntityGraph(attributePaths = "filial")
     Optional<User> findByIdAndStatusNot(Long id, Status status);

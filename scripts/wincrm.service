@@ -1,15 +1,20 @@
 [Unit]
-Description=WinCRM (Spring Boot + TailAdmin Vue)
-After=network.target postgresql.service redis.service
+Description=WinCRM (Spring Boot + Vue static in JAR)
+After=network-online.target postgresql.service redis-server.service redis.service
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=wincrm
+Group=wincrm
 WorkingDirectory=/opt/wincrm
-EnvironmentFile=/opt/wincrm/.env
+EnvironmentFile=-/opt/wincrm/.env
 ExecStart=/usr/bin/java -jar /opt/wincrm/win-crm.jar --spring.profiles.active=prod
+SuccessExitStatus=143
 Restart=on-failure
 RestartSec=5
+# Uploads / heap (kerak bo'lsa o'zgartiring)
+LimitNOFILE=65535
 
 [Install]
 WantedBy=multi-user.target
