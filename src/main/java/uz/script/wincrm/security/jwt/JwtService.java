@@ -26,9 +26,14 @@ public class JwtService {
 
     @PostConstruct
     public void init() {
-        this.secretKey = Keys.hmacShaKeyFor(
-                jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8)
-        );
+        String secret = jwtProperties.getSecret();
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "JWT_SECRET kamida 32 bayt (32+ belgi) bo'lishi kerak. " +
+                    "Hozirgi uzunlik: " + (secret == null ? 0 : secret.getBytes(StandardCharsets.UTF_8).length) +
+                    " bayt. Yangi kalit yaratish: openssl rand -base64 48");
+        }
+        this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
     public String generateAccessToken(String username, Long sessionId) {

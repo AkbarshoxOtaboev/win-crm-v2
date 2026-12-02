@@ -3,6 +3,7 @@ package uz.script.wincrm.users.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import uz.script.wincrm.filial.Filial;
@@ -37,16 +38,20 @@ public class UserDataLoader implements CommandLineRunner {
         Role superAdminRole = roleRepository.findByName("SUPER_ADMIN")
                 .orElseThrow(() -> new RuntimeException("SUPER_ADMIN role not found"));
 
-        userRepository.save(User.builder()
-                .fullName("Super Admin")
-                .username("admin")
-                .password(passwordEncoder.encode("admin"))
-                .status(Status.ACTIVE)
-                .phone("+998-97-221-88-96")
-                .roles(Set.of(superAdminRole))
-                .build());
-
-        System.out.println("Default SUPER_ADMIN created.");
+        try {
+            userRepository.save(User.builder()
+                    .fullName("Super Admin")
+                    .username("admin")
+                    .password(passwordEncoder.encode("admin"))
+                    .status(Status.ACTIVE)
+                    .phone("+998-97-221-88-96")
+                    .roles(Set.of(superAdminRole))
+                    .build());
+            System.out.println("Default SUPER_ADMIN created.");
+        } catch (DataIntegrityViolationException e) {
+            // Boshqa instansiya bir vaqtda yaratgan bo'lishi mumkin
+            System.out.println("Default SUPER_ADMIN allaqachon mavjud, o'tkazib yuborildi.");
+        }
     }
 
     /** Test/kassa foydalanuvchi: login kassa / 12345 */
@@ -58,16 +63,20 @@ public class UserDataLoader implements CommandLineRunner {
                 .orElseThrow(() -> new RuntimeException("CASHIER role not found"));
         Filial filial = filialRepository.findAll().stream().findFirst().orElse(null);
 
-        userRepository.save(User.builder()
-                .fullName("Kassir")
-                .username("kassa")
-                .password(passwordEncoder.encode("12345"))
-                .status(Status.ACTIVE)
-                .phone("+998-90-000-00-00")
-                .filial(filial)
-                .roles(Set.of(cashierRole))
-                .build());
-
-        System.out.println("Default CASHIER user created (kassa / 12345).");
+        try {
+            userRepository.save(User.builder()
+                    .fullName("Kassir")
+                    .username("kassa")
+                    .password(passwordEncoder.encode("12345"))
+                    .status(Status.ACTIVE)
+                    .phone("+998-90-000-00-00")
+                    .filial(filial)
+                    .roles(Set.of(cashierRole))
+                    .build());
+            System.out.println("Default CASHIER user created (kassa / 12345).");
+        } catch (DataIntegrityViolationException e) {
+            // Boshqa instansiya bir vaqtda yaratgan bo'lishi mumkin
+            System.out.println("Default CASHIER allaqachon mavjud, o'tkazib yuborildi.");
+        }
     }
 }
