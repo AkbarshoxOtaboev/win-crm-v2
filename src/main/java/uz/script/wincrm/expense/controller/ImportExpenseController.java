@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import uz.script.wincrm.expense.ImportExpenseKind;
 import uz.script.wincrm.expense.dto.ImportExpenseDTO;
 import uz.script.wincrm.expense.dto.ImportExpenseSplitDTO;
 import uz.script.wincrm.expense.response.ImportExpenseItemOption;
@@ -35,15 +34,14 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/import-expenses")
 @RequiredArgsConstructor
-@Tag(name = "Import Expense REST API", description = "Kirimga bog'langan boj va yo'l haqi. Oddiy xarajatlardan alohida")
+@Tag(name = "Import Expense REST API", description = "Kirimga bog'langan import xarajatlari. Oddiy xarajatlardan alohida")
 public class ImportExpenseController {
 
     private final ImportExpenseService service;
 
     @PostMapping("/create")
     @PreAuthorize("hasAuthority('EXPENSE_CREATE')")
-    @Operation(summary = "Import xarajati yaratish",
-            description = "Kirim buyurtma, tur (ROAD yoki DUTY) va pozitsiya. Bitta pozitsiya bo'lsa u o'zi yoziladi.")
+    @Operation(summary = "Import xarajati yaratish")
     public ResponseEntity<?> create(@Valid @RequestBody ImportExpenseDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(RestApiResponse.<ImportExpenseResponse>builder()
@@ -59,11 +57,11 @@ public class ImportExpenseController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) Long warehouseOrderId,
-            @RequestParam(required = false) ImportExpenseKind kind
+            @RequestParam(required = false) Long typeId
     ) {
         return ResponseEntity.ok(RestApiResponse.<List<ImportExpenseResponse>>builder()
                 .message("Import xarajatlari")
-                .data(service.search(startDate, endDate, warehouseOrderId, kind))
+                .data(service.search(startDate, endDate, warehouseOrderId, typeId))
                 .build());
     }
 
@@ -89,16 +87,15 @@ public class ImportExpenseController {
 
     @GetMapping("/recorded")
     @PreAuthorize("hasAuthority('EXPENSE_VIEW')")
-    @Operation(summary = "Pozitsiya va tur bo'yicha avval yozilgan summa",
-            description = "Tahrirda excludeId berilsa, shu yozuvning o'zi qo'shilmaydi.")
+    @Operation(summary = "Pozitsiya va tur bo'yicha avval yozilgan summa")
     public ResponseEntity<?> recorded(
             @RequestParam Long warehouseOrderItemId,
-            @RequestParam ImportExpenseKind kind,
+            @RequestParam Long typeId,
             @RequestParam(required = false) Long excludeId
     ) {
         return ResponseEntity.ok(RestApiResponse.<List<ImportExpenseRecordedResponse>>builder()
                 .message("Avval yozilgan summa")
-                .data(service.recorded(warehouseOrderItemId, kind, excludeId))
+                .data(service.recorded(warehouseOrderItemId, typeId, excludeId))
                 .build());
     }
 
@@ -114,8 +111,7 @@ public class ImportExpenseController {
 
     @PutMapping("/{id}/split")
     @PreAuthorize("hasAuthority('EXPENSE_EDIT')")
-    @Operation(summary = "Umumiy summani pozitsiyalarga taqsimlash",
-            description = "Kassadan pul chiqmaydi. Ulushlar yig'indisi umumiy summadan oshmasin.")
+    @Operation(summary = "Umumiy summani pozitsiyalarga taqsimlash")
     public ResponseEntity<?> saveSplit(@PathVariable Long id, @Valid @RequestBody ImportExpenseSplitDTO dto) {
         return ResponseEntity.ok(RestApiResponse.<ImportExpenseSplitResponse>builder()
                 .message("Taqsimot saqlandi")
@@ -138,8 +134,7 @@ public class ImportExpenseController {
 
     @DeleteMapping("/delete/{id}")
     @PreAuthorize("hasAuthority('EXPENSE_DELETE')")
-    @Operation(summary = "Import xarajatini o'chirish",
-            description = "Pul kassaga qaytadi. Kirim buyurtma o'zgarmaydi.")
+    @Operation(summary = "Import xarajatini o'chirish")
     public ResponseEntity<?> delete(@PathVariable Long id) {
         service.delete(id);
         return ResponseEntity.ok(RestApiResponse.<Void>builder()

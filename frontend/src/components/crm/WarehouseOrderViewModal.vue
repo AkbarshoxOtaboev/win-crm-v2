@@ -56,6 +56,7 @@
                   <th class="th">{{ t('common.count') }}</th>
                   <th class="th">{{ t('warehouseOrders.kvm') }}</th>
                   <th class="th">{{ t('warehouseOrders.arrivalPrice') }}</th>
+                  <th class="th">{{ t('warehouseOrders.importExpenses') }}</th>
                   <th class="th">{{ t('common.sum') }}</th>
                   <th class="th">{{ t('warehouseOrders.cashSum') }}</th>
                   <th class="th">{{ t('warehouseOrders.cashTotal') }}</th>
@@ -64,7 +65,7 @@
               </thead>
               <tbody>
                 <tr v-if="displayItems.length === 0">
-                  <td colspan="11" class="empty">{{ t('warehouseOrders.noItems') }}</td>
+                  <td colspan="12" class="empty">{{ t('warehouseOrders.noItems') }}</td>
                 </tr>
                 <tr v-for="(row, idx) in displayItems" :key="row.id" class="border-b border-gray-100">
                   <td class="td">{{ idx + 1 }}</td>
@@ -74,6 +75,7 @@
                   <td class="td">{{ row.pieces != null ? formatNum(row.pieces) : formatNum(row.count) }}</td>
                   <td class="td">{{ row.isWindow ? formatNum(row.count) : '—' }}</td>
                   <td class="td">{{ amt(row.priceCost) }}</td>
+                  <td class="td">{{ row.importExpense > 0 ? moneyIn(row.importExpense, 'UZS', t('common.currency')) : '—' }}</td>
                   <td class="td">{{ amt(row.sum) }}</td>
                   <td class="td">{{ row.cashSum > 0 ? amt(row.cashSum) : '—' }}</td>
                   <td class="td">{{ row.cashTotal > 0 ? amt(row.cashTotal) : '—' }}</td>
@@ -83,6 +85,7 @@
               <tfoot v-if="displayItems.length || Number(order.serviceFee) > 0">
                 <tr v-if="displayItems.length" class="border-t border-gray-200 bg-gray-50">
                   <td class="td font-medium" colspan="7">{{ t('warehouseOrders.itemsTotal') }}</td>
+                  <td class="td font-medium">{{ moneyIn(itemsTotalImport, 'UZS', t('common.currency')) }}</td>
                   <td class="td font-medium">{{ amt(itemsTotalSum) }}</td>
                   <td class="td" />
                   <td class="td font-medium">{{ amt(itemsTotalCash) }}</td>
@@ -90,6 +93,7 @@
                 </tr>
                 <tr v-if="Number(order.serviceFee) > 0" class="border-t border-gray-100 bg-gray-50">
                   <td class="td font-medium" colspan="7">{{ t('warehouseOrders.serviceFee') }}</td>
+                  <td class="td" />
                   <td class="td font-medium">{{ amt(order.serviceFee) }}</td>
                   <td class="td" />
                   <td class="td" />
@@ -97,6 +101,7 @@
                 </tr>
                 <tr class="border-t border-gray-200 bg-gray-50">
                   <td class="td font-semibold" colspan="7">{{ t('common.total') }}</td>
+                  <td class="td font-semibold">{{ moneyIn(itemsTotalImport, 'UZS', t('common.currency')) }}</td>
                   <td class="td font-semibold">{{ amt(orderTotal) }}</td>
                   <td class="td" />
                   <td class="td font-semibold">{{ amt(itemsTotalCash) }}</td>
@@ -227,6 +232,7 @@ const displayItems = computed(() =>
     const height = it.height != null ? Number(it.height) : null
     const count = Number(it.count || 0)
     const priceCost = Number(it.priceCost || 0)
+    const importExpense = Number(it.importExpenseAmount || 0)
     let pieces: number | null = it.pieceCount != null ? Number(it.pieceCount) : null
     if (pieces == null && windowItem && width && height && width > 0 && height > 0) {
       pieces = (count * 10000) / (width * height)
@@ -239,6 +245,7 @@ const displayItems = computed(() =>
       pieces,
       count,
       priceCost,
+      importExpense,
       isWindow: windowItem,
       sum: count * priceCost,
       cashSum: Number(it.cashPrice || 0),
@@ -249,6 +256,7 @@ const displayItems = computed(() =>
 )
 
 const itemsTotalSum = computed(() => displayItems.value.reduce((acc, r) => acc + r.sum, 0))
+const itemsTotalImport = computed(() => displayItems.value.reduce((acc, r) => acc + r.importExpense, 0))
 const itemsTotalCash = computed(() => displayItems.value.reduce((acc, r) => acc + r.cashTotal, 0))
 const itemsTotalCashPlus = computed(() => displayItems.value.reduce((acc, r) => acc + r.cashPlus, 0))
 const combinedTotal = computed(() => {

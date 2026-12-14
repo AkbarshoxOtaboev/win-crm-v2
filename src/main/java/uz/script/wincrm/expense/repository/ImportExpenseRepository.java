@@ -7,7 +7,6 @@ import org.springframework.stereotype.Repository;
 import uz.script.wincrm.cash.CashSource;
 import uz.script.wincrm.currency.Currency;
 import uz.script.wincrm.expense.ImportExpense;
-import uz.script.wincrm.expense.ImportExpenseKind;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,24 +18,24 @@ public interface ImportExpenseRepository extends JpaRepository<ImportExpense, Lo
 
     List<ImportExpense> findByExpenseDateBetweenOrderByExpenseDateDescIdDesc(LocalDate startDate, LocalDate endDate);
 
-    List<ImportExpense> findByOrderIdAndKindAndCurrency(Long orderId, ImportExpenseKind kind, Currency currency);
+    List<ImportExpense> findByOrderIdAndType_IdAndCurrency(Long orderId, Long typeId, Currency currency);
 
     @Query("""
             select coalesce(sum(e.amount), 0) from ImportExpense e
-            where e.orderId = :orderId and e.kind = :kind and e.currency = :currency
+            where e.orderId = :orderId and e.type.id = :typeId and e.currency = :currency
             """)
     BigDecimal sumAmountByGroup(@Param("orderId") Long orderId,
-                                @Param("kind") ImportExpenseKind kind,
+                                @Param("typeId") Long typeId,
                                 @Param("currency") Currency currency);
 
-    long countByOrderIdAndKindAndCurrency(Long orderId, ImportExpenseKind kind, Currency currency);
+    long countByOrderIdAndType_IdAndCurrency(Long orderId, Long typeId, Currency currency);
 
     /** Xorijiy to'lov kursi: bir xil kirim+tur+valyuta bo'yicha oxirgi qotirilgan kurs. */
     @Query("""
-            select e.orderId, e.kind, e.currency, max(e.exchangeRate)
+            select e.orderId, e.type.id, e.currency, max(e.exchangeRate)
             from ImportExpense e
             where e.orderId in :orderIds and e.exchangeRate is not null
-            group by e.orderId, e.kind, e.currency
+            group by e.orderId, e.type.id, e.currency
             """)
     List<Object[]> maxRateByOrderGroups(@Param("orderIds") Collection<Long> orderIds);
 
@@ -48,12 +47,12 @@ public interface ImportExpenseRepository extends JpaRepository<ImportExpense, Lo
             select e.currency, coalesce(sum(e.amount), 0)
             from ImportExpense e
             where e.itemId = :itemId
-              and e.kind = :kind
+              and e.type.id = :typeId
               and e.id <> :excludeId
             group by e.currency
             """)
-    List<Object[]> sumByItemAndKind(@Param("itemId") Long itemId,
-                                    @Param("kind") ImportExpenseKind kind,
+    List<Object[]> sumByItemAndType(@Param("itemId") Long itemId,
+                                    @Param("typeId") Long typeId,
                                     @Param("excludeId") Long excludeId);
 
     /** Kassadan chiqim: paymentTypeId, currency, SUM(amount); [fromDate, toDate). */

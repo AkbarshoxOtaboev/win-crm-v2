@@ -44,6 +44,8 @@ public interface TableName {
     String EXPENSE_CATEGORY = "expense_categories";
     String IMPORT_EXPENSE = "import_expenses";
     String IMPORT_EXPENSE_ALLOCATION = "import_expense_allocations";
+    String IMPORT_EXPENSE_TYPE = "import_expense_types";
+    String INVESTOR_INCOME = "investor_incomes";
     String COMPANY_DETAIL = "company_detail";
     String DEBT_NOTIFICATION_HISTORY = "debt_notification_history";
     String TELEGRAM_USERS = "telegram_users";

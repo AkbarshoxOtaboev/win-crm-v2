@@ -7,7 +7,6 @@ import org.springframework.transaction.annotation.Transactional;
 import uz.script.wincrm.currency.Currency;
 import uz.script.wincrm.currency.CurrencyMath;
 import uz.script.wincrm.exceptions.InsufficientStockException;
-import uz.script.wincrm.expense.ImportExpenseKind;
 import uz.script.wincrm.expense.repository.ImportExpenseAllocationRepository;
 import uz.script.wincrm.expense.repository.ImportExpenseRepository;
 import uz.script.wincrm.filial.FilialAccess;
@@ -145,11 +144,11 @@ public class StockServiceImpl implements StockService {
         }
         for (Object[] row : importExpenseRepository.maxRateByOrderGroups(orderIds)) {
             Long orderId = (Long) row[0];
-            ImportExpenseKind kind = (ImportExpenseKind) row[1];
+            Long typeId = (Long) row[1];
             Currency currency = CurrencyMath.orBase((Currency) row[2]);
             BigDecimal rate = row[3] instanceof BigDecimal d ? d : null;
             if (rate != null && rate.signum() > 0) {
-                rates.put(orderId + ":" + kind + ":" + currency, rate);
+                rates.put(orderId + ":" + typeId + ":" + currency, rate);
             }
         }
         return rates;
@@ -303,10 +302,13 @@ public class StockServiceImpl implements StockService {
         if (order.getCurrency() == cur && order.getExchangeRate() != null && order.getExchangeRate().signum() > 0) {
             return order.getExchangeRate();
         }
-        for (ImportExpenseKind kind : ImportExpenseKind.values()) {
-            BigDecimal rate = importRates.get(order.getId() + ":" + kind + ":" + cur);
-            if (rate != null && rate.signum() > 0) {
-                return rate;
+        for (Map.Entry<String, BigDecimal> entry : importRates.entrySet()) {
+            String key = entry.getKey();
+            if (key != null && key.startsWith(order.getId() + ":") && key.endsWith(":" + cur)) {
+                BigDecimal rate = entry.getValue();
+                if (rate != null && rate.signum() > 0) {
+                    return rate;
+                }
             }
         }
         return order.getExchangeRate();

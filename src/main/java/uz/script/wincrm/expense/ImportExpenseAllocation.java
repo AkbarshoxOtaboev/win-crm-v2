@@ -40,9 +40,8 @@ public class ImportExpenseAllocation extends FilialScopedEntity {
     @Column(name = "warehouse_order_id")
     private Long orderId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20)
-    private ImportExpenseKind kind;
+    @Column(name = "import_expense_type_id")
+    private Long typeId;
 
     @Enumerated(EnumType.STRING)
     @Column(length = 3)

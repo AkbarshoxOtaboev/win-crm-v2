@@ -10,7 +10,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import uz.script.wincrm.cash.CashSource;
-import uz.script.wincrm.expense.ImportExpenseKind;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -20,7 +19,7 @@ import java.time.LocalDate;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Schema(name = "Import Expense DTO", description = "Boj yoki yo'l haqi. Kirim buyurtma va pozitsiyaga bog'lanadi")
+@Schema(name = "Import Expense DTO", description = "Import xarajati. Kirim buyurtma va turga bog'lanadi")
 public class ImportExpenseDTO {
 
     @NotNull(message = "Kirim buyurtma tanlanishi shart")
@@ -31,8 +30,8 @@ public class ImportExpenseDTO {
     private Long warehouseOrderItemId;
 
     @NotNull(message = "Xarajat turi tanlanishi shart")
-    @Schema(description = "ROAD — yo'l haqi, DUTY — boj", example = "ROAD", requiredMode = Schema.RequiredMode.REQUIRED)
-    private ImportExpenseKind kind;
+    @Schema(description = "Import xarajat turi ID", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Long typeId;
 
     @NotNull(message = "Summa kiritilishi shart")
     @DecimalMin(value = "0.01", message = "Summa 0 dan katta bo'lishi kerak")

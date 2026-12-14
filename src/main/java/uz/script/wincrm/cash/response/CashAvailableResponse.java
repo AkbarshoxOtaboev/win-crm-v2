@@ -30,4 +30,7 @@ public class CashAvailableResponse {
 
     @Schema(description = "Rahbar kassa: qabul qilingan topshirishlar - rahbar chiqimlari")
     private BigDecimal vaultAvailable;
+
+    @Schema(description = "Investor kassa: investordan kirimlar")
+    private BigDecimal investorAvailable;
 }

@@ -42,6 +42,9 @@ public class WarehouseOrderItemResponse {
     @Schema(description = "Cost price for this batch", example = "8500.00")
     private BigDecimal priceCost;
 
+    @Schema(description = "Taqsimlangan import xarajatlar jamisi (so'm ekvivalent)", example = "150000.00")
+    private BigDecimal importExpenseAmount;
+
     @Schema(description = "Selling price for this batch", example = "12000.00")
     private BigDecimal priceSelling;
 

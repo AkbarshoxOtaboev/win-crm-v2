@@ -3,7 +3,13 @@ import type { RestApiResponse } from './types'
 import type { CurrencyCode } from '@/utils/currency'
 import type { CashSource } from './expenses'
 
-export type ImportExpenseKind = 'ROAD' | 'DUTY'
+export interface ImportExpenseType {
+  id: number
+  name: string
+  code?: string | null
+  visible?: boolean
+  status?: string
+}
 
 export interface ImportExpense {
   id: number
@@ -11,7 +17,9 @@ export interface ImportExpense {
   warehouseOrderItemId: number
   supplierName?: string
   orderArrivalDate?: string | null
-  kind: ImportExpenseKind
+  typeId: number
+  typeName?: string
+  typeCode?: string | null
   amount: number
   /** Shu kirim + tur + valyutadagi barcha to‘lovlar jamisi. */
   groupAmount?: number
@@ -35,7 +43,7 @@ export interface ImportExpense {
 
 export interface ImportExpensePayload {
   warehouseOrderId: number
-  kind: ImportExpenseKind
+  typeId: number
   amount: number
   expenseDate: string
   description?: string
@@ -68,7 +76,8 @@ export interface ImportExpenseSplit {
   expenseId: number
   warehouseOrderId: number
   supplierName?: string
-  kind: ImportExpenseKind
+  typeId: number
+  typeName?: string
   /** Shu kirim + tur + valyutadagi barcha to‘lovlar jamisi. */
   amount: number
   allocatedAmount?: number
@@ -86,6 +95,34 @@ export interface ImportExpenseItemOption {
   count?: number | null
 }
 
+export function fetchImportExpenseTypes(params?: { visibleOnly?: boolean }) {
+  const q = new URLSearchParams()
+  if (params?.visibleOnly) q.set('visibleOnly', 'true')
+  const suffix = q.toString() ? `?${q}` : ''
+  return apiRequest<RestApiResponse<ImportExpenseType[]>>(`/api/import-expense-types${suffix}`)
+}
+
+export function createImportExpenseType(payload: { name: string; visible?: boolean }) {
+  return apiRequest<RestApiResponse<ImportExpenseType>>('/api/import-expense-types/create', {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+export function updateImportExpenseType(id: number, payload: { name: string; visible?: boolean }) {
+  return apiRequest<RestApiResponse<ImportExpenseType>>(`/api/import-expense-types/update/${id}`, {
+    method: 'PUT',
+    body: payload,
+  })
+}
+
+export function setImportExpenseTypeVisible(id: number, visible: boolean) {
+  return apiRequest<RestApiResponse<ImportExpenseType>>(`/api/import-expense-types/${id}/visible`, {
+    method: 'PUT',
+    body: { visible },
+  })
+}
+
 export function fetchImportExpenseOrders() {
   return apiRequest<RestApiResponse<ImportExpenseOrderOption[]>>('/api/import-expenses/orders')
 }
@@ -98,21 +135,21 @@ export function fetchImportExpenses(params: {
   startDate: string
   endDate: string
   warehouseOrderId?: number
-  kind?: ImportExpenseKind
+  typeId?: number
 }) {
   const q = new URLSearchParams({
     startDate: params.startDate,
     endDate: params.endDate,
   })
   if (params.warehouseOrderId) q.set('warehouseOrderId', String(params.warehouseOrderId))
-  if (params.kind) q.set('kind', params.kind)
+  if (params.typeId) q.set('typeId', String(params.typeId))
   return apiRequest<RestApiResponse<ImportExpense[]>>(`/api/import-expenses?${q}`)
 }
 
-export function fetchImportExpenseRecorded(warehouseOrderItemId: number, kind: ImportExpenseKind, excludeId?: number) {
+export function fetchImportExpenseRecorded(warehouseOrderItemId: number, typeId: number, excludeId?: number) {
   const q = new URLSearchParams({
     warehouseOrderItemId: String(warehouseOrderItemId),
-    kind,
+    typeId: String(typeId),
   })
   if (excludeId) q.set('excludeId', String(excludeId))
   return apiRequest<RestApiResponse<ImportExpenseRecorded[]>>(`/api/import-expenses/recorded?${q}`)

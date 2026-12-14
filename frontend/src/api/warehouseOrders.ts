@@ -47,6 +47,8 @@ export interface WarehouseOrderItem {
   goodsId?: number
   goodsName?: string
   priceCost?: number
+  /** Taqsimlangan import xarajatlar (so'm ekvivalent) */
+  importExpenseAmount?: number
   priceSelling?: number
   /** Naqd summa (1 kv.m) */
   cashPrice?: number

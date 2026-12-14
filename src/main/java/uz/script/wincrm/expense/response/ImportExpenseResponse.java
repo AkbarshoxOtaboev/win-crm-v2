@@ -6,7 +6,6 @@ import lombok.Getter;
 import lombok.Setter;
 import uz.script.wincrm.cash.CashSource;
 import uz.script.wincrm.currency.Currency;
-import uz.script.wincrm.expense.ImportExpenseKind;
 import uz.script.wincrm.utils.Status;
 
 import java.math.BigDecimal;
@@ -24,7 +23,9 @@ public class ImportExpenseResponse {
     private Long warehouseOrderItemId;
     private String supplierName;
     private LocalDateTime orderArrivalDate;
-    private ImportExpenseKind kind;
+    private Long typeId;
+    private String typeName;
+    private String typeCode;
     private BigDecimal amount;
     /** Shu kirim + tur + valyutadagi barcha to'lovlar jamisi. */
     private BigDecimal groupAmount;

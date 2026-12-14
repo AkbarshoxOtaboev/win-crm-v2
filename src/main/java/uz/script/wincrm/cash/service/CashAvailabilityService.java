@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import uz.script.wincrm.cash.CashHandoverStatus;
 import uz.script.wincrm.cash.CashSource;
 import uz.script.wincrm.cash.repository.CashHandoverRepository;
+import uz.script.wincrm.cash.repository.InvestorIncomeRepository;
 import uz.script.wincrm.cash.response.CashAvailableResponse;
 import uz.script.wincrm.currency.Currency;
 import uz.script.wincrm.currency.CurrencyMath;
@@ -25,10 +26,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ikki kassa qoldig'i (filial filter bilan):
+ * Uch kassa qoldig'i (filial filter bilan):
  * <ul>
  *   <li>OPERATIONAL = mijoz kirimi − topshirish(PENDING+ACCEPTED) − operatsion chiqimlar</li>
  *   <li>VAULT = ACCEPTED topshirish − rahbar chiqimlari</li>
+ *   <li>INVESTOR = investordan kirimlar</li>
  * </ul>
  * PENDING topshirilgan pul hech qayerdan sarflanmaydi. Kassa minusga tushmasligi kerak.
  */
@@ -46,12 +48,14 @@ public class CashAvailabilityService {
     private final CashHandoverRepository cashHandoverRepository;
     private final ExpenseRepository expenseRepository;
     private final ImportExpenseRepository importExpenseRepository;
+    private final InvestorIncomeRepository investorIncomeRepository;
     private final PaymentTypeRepository paymentTypeRepository;
 
     @Transactional(readOnly = true)
     public List<CashAvailableResponse> balances() {
         Map<String, BigDecimal> operational = operationalBalances();
         Map<String, BigDecimal> vault = vaultBalances();
+        Map<String, BigDecimal> investor = investorBalances();
         return paymentTypeRepository.findAll().stream()
                 .sorted(Comparator.comparing(PaymentType::getId))
                 .map(t -> {
@@ -59,6 +63,7 @@ public class CashAvailabilityService {
                     String k = key(t.getId(), currency);
                     BigDecimal ops = operational.getOrDefault(k, BigDecimal.ZERO);
                     BigDecimal vlt = vault.getOrDefault(k, BigDecimal.ZERO);
+                    BigDecimal inv = investor.getOrDefault(k, BigDecimal.ZERO);
                     return CashAvailableResponse.builder()
                             .paymentTypeId(t.getId())
                             .paymentTypeName(t.getName())
@@ -67,6 +72,7 @@ public class CashAvailabilityService {
                             .available(ops)
                             .operationalAvailable(ops)
                             .vaultAvailable(vlt)
+                            .investorAvailable(inv)
                             .build();
                 })
                 .toList();
@@ -78,7 +84,11 @@ public class CashAvailabilityService {
 
     public BigDecimal available(Long paymentTypeId, Currency currency, CashSource source) {
         CashSource src = source != null ? source : CashSource.OPERATIONAL;
-        Map<String, BigDecimal> map = src == CashSource.VAULT ? vaultBalances() : operationalBalances();
+        Map<String, BigDecimal> map = switch (src) {
+            case VAULT -> vaultBalances();
+            case INVESTOR -> investorBalances();
+            default -> operationalBalances();
+        };
         return map.getOrDefault(key(paymentTypeId, CurrencyMath.orBase(currency)), BigDecimal.ZERO);
     }
 
@@ -93,6 +103,10 @@ public class CashAvailabilityService {
 
     public Map<String, BigDecimal> vaultBalances() {
         return vaultNet(BEGINNING, FAR_FUTURE);
+    }
+
+    public Map<String, BigDecimal> investorBalances() {
+        return investorNet(BEGINNING, FAR_FUTURE);
     }
 
     /** Kun boshidagi operatsion qoldiqlar — shu kundan oldingi harakatlar. */
@@ -114,7 +128,11 @@ public class CashAvailabilityService {
         BigDecimal available = available(type.getId(), currency, src)
                 .add(returned != null ? returned : BigDecimal.ZERO);
         if (amount != null && amount.compareTo(available) > 0) {
-            String pool = src == CashSource.VAULT ? "Rahbar kassasi" : "Operatsion kassa";
+            String pool = switch (src) {
+                case VAULT -> "Rahbar kassasi";
+                case INVESTOR -> "Investor kassasi";
+                default -> "Operatsion kassa";
+            };
             throw new BadRequestException(pool + "da yetarli mablag' yo'q: \"" + type.getName() + "\" da "
                     + plain(available.max(BigDecimal.ZERO)) + " " + currency
                     + " bor, " + action + " " + plain(amount) + " " + currency);
@@ -143,6 +161,12 @@ public class CashAvailabilityService {
                 CashSource.VAULT), BigDecimal.ONE.negate());
         add(result, expenseRepository.sumCashByType(fromDate, toDate, CashSource.VAULT), BigDecimal.ONE.negate());
         add(result, importExpenseRepository.sumCashByType(fromDate, toDate, CashSource.VAULT), BigDecimal.ONE.negate());
+        return result;
+    }
+
+    private Map<String, BigDecimal> investorNet(LocalDate fromDate, LocalDate toDate) {
+        Map<String, BigDecimal> result = new HashMap<>();
+        add(result, investorIncomeRepository.sumCashByType(fromDate, toDate), BigDecimal.ONE);
         return result;
     }
 

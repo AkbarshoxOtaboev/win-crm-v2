@@ -35,30 +35,22 @@
             :search-placeholder="t('expenses.importOrderSearch')"
           />
         </div>
-        <div>
+        <div class="filter-type">
           <span class="lbl-block-label">{{ t('expenses.importKind') }}</span>
-          <div class="seg" role="radiogroup" :aria-label="t('expenses.importKind')">
-            <button
-              v-for="k in KIND_FILTERS"
-              :key="k"
-              type="button"
-              role="radio"
-              class="seg-btn"
-              :class="{ active: filterKind === k }"
-              :aria-checked="filterKind === k"
-              @click="filterKind = k"
-            >
-              {{ kindLabel(k) }}
-            </button>
-          </div>
+          <SearchableSelect
+            v-model="filterTypeId"
+            :options="filterTypeOptions"
+            :placeholder="t('expenses.importAllKinds')"
+            :search-placeholder="t('expenses.importTypePlaceholder')"
+          />
         </div>
       </div>
       <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">{{ t('expenses.showing', { n: rows.length }) }}</p>
     </div>
 
-    <div v-if="kindTotals.length" class="flex flex-wrap gap-2 border-b border-gray-100 px-5 py-3 dark:border-gray-800">
-      <span v-for="tot in kindTotals" :key="tot.key" class="total-chip" :class="tot.kind === 'ROAD' ? 'road' : 'duty'">
-        {{ kindLabel(tot.kind) }}:
+    <div v-if="typeTotals.length" class="flex flex-wrap gap-2 border-b border-gray-100 px-5 py-3 dark:border-gray-800">
+      <span v-for="tot in typeTotals" :key="tot.key" class="total-chip" :class="typeBadgeClass(tot.typeCode)">
+        {{ tot.typeName }}:
         <b>{{ moneyIn(tot.amount, tot.currency, t('common.currency')) }}</b>
       </span>
     </div>
@@ -95,7 +87,7 @@
               <span class="mt-0.5 block text-xs" :class="splitState(row).className">{{ splitState(row).label }}</span>
             </td>
             <td class="td">
-              <span class="kind-badge" :class="row.kind === 'ROAD' ? 'road' : 'duty'">{{ kindLabel(row.kind) }}</span>
+              <span class="kind-badge" :class="typeBadgeClass(row.typeCode)">{{ typeLabel(row.typeId, row.typeName) }}</span>
             </td>
             <td class="td text-right whitespace-nowrap font-medium">
               {{ moneyIn(row.amount, row.currency, t('common.currency')) }}
@@ -145,28 +137,28 @@
 
           <div>
             <span class="lbl">{{ t('expenses.importKind') }} <span class="req">*</span></span>
-            <div class="cur-switch" role="radiogroup" :aria-label="t('expenses.importKind')">
+            <div
+              class="cur-switch"
+              :class="{ 'cols-auto': modalTypes.length > 2 }"
+              role="radiogroup"
+              :aria-label="t('expenses.importKind')"
+            >
               <button
+                v-for="tp in modalTypes"
+                :key="tp.id"
                 type="button"
                 role="radio"
                 class="cur-switch-btn"
-                :class="{ active: form.kind === 'ROAD' }"
-                :aria-checked="form.kind === 'ROAD'"
-                @click="form.kind = 'ROAD'"
+                :class="{ active: form.typeId === tp.id }"
+                :aria-checked="form.typeId === tp.id"
+                @click="form.typeId = tp.id"
               >
-                {{ t('expenses.importRoad') }}
-              </button>
-              <button
-                type="button"
-                role="radio"
-                class="cur-switch-btn"
-                :class="{ active: form.kind === 'DUTY' }"
-                :aria-checked="form.kind === 'DUTY'"
-                @click="form.kind = 'DUTY'"
-              >
-                {{ t('expenses.importDuty') }}
+                {{ typeLabel(tp.id, tp.name) }}
               </button>
             </div>
+            <p v-if="modalTypes.length === 0" class="mt-2 text-xs text-amber-600">
+              {{ t('expenses.importTypesEmpty') }}
+            </p>
           </div>
 
           <div>
@@ -347,12 +339,13 @@ import {
   deleteImportExpense,
   fetchImportExpenseOrders,
   fetchImportExpenseSplit,
+  fetchImportExpenseTypes,
   fetchImportExpenses,
   saveImportExpenseSplit,
   updateImportExpense,
   type ImportExpense,
-  type ImportExpenseKind,
   type ImportExpenseOrderOption,
+  type ImportExpenseType,
 } from '@/api/importExpenses'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -366,9 +359,6 @@ const { t } = useI18n()
 const auth = useAuthStore()
 const { writeBlocked } = useFilialScope()
 
-const KIND_FILTERS = ['ALL', 'ROAD', 'DUTY'] as const
-type KindFilter = (typeof KIND_FILTERS)[number]
-
 const loading = ref(false)
 const saving = ref(false)
 const error = ref<string | null>(null)
@@ -376,6 +366,7 @@ const formError = ref<string | null>(null)
 const modal = ref(false)
 const editingId = ref<number | null>(null)
 const rows = ref<ImportExpense[]>([])
+const types = ref<ImportExpenseType[]>([])
 const orders = ref<ImportExpenseOrderOption[]>([])
 const cash = ref<CashAvailable[]>([])
 const splitModal = ref(false)
@@ -391,11 +382,11 @@ const amountText = ref('')
 const filterFrom = ref(monthStart())
 const filterTo = ref(today())
 const filterOrderId = ref(0)
-const filterKind = ref<KindFilter>('ALL')
+const filterTypeId = ref(0)
 
 const form = reactive({
   orderId: 0,
-  kind: 'ROAD' as ImportExpenseKind,
+  typeId: 0,
   amount: null as number | null,
   expenseDate: today(),
   description: '',
@@ -454,15 +445,46 @@ function orderOptionLabel(o: ImportExpenseOrderOption) {
   return date ? `${base} · ${date}` : base
 }
 
-function kindLabel(kind: KindFilter | ImportExpenseKind) {
-  if (kind === 'ROAD') return t('expenses.importRoad')
-  if (kind === 'DUTY') return t('expenses.importDuty')
-  return t('expenses.importAllKinds')
+function typeLabel(typeId: number, fallbackName?: string | null) {
+  if (fallbackName) return fallbackName
+  const found = types.value.find((x) => x.id === typeId)
+  if (found?.name) return found.name
+  if (found?.code === 'ROAD') return t('expenses.importRoad')
+  if (found?.code === 'DUTY') return t('expenses.importDuty')
+  return fallbackName || '—'
+}
+
+function typeBadgeClass(typeCode?: string | null) {
+  if (typeCode === 'ROAD') return 'road'
+  if (typeCode === 'DUTY') return 'duty'
+  return 'generic'
+}
+
+const visibleTypes = computed(() => types.value.filter((x) => x.visible !== false))
+
+/** Modalda: visible turlar + tahrirdagi yashirin tur (eski yozuv). */
+const modalTypes = computed(() => {
+  const list = [...visibleTypes.value]
+  if (form.typeId > 0 && !list.some((x) => x.id === form.typeId)) {
+    const extra = types.value.find((x) => x.id === form.typeId)
+    if (extra) list.unshift(extra)
+  }
+  return list
+})
+
+function defaultTypeId() {
+  const road = visibleTypes.value.find((x) => x.code === 'ROAD')
+  if (road) return road.id
+  return visibleTypes.value[0]?.id || 0
 }
 
 const filterOrderOptions = computed(() => [
   { value: 0, label: t('expenses.importAllOrders') },
   ...orders.value.map((o) => ({ value: o.id, label: orderOptionLabel(o) })),
+])
+const filterTypeOptions = computed(() => [
+  { value: 0, label: t('expenses.importAllKinds') },
+  ...types.value.map((x) => ({ value: x.id, label: x.name })),
 ])
 const orderOptions = computed(() => orders.value.map((o) => ({ value: o.id, label: orderOptionLabel(o) })))
 
@@ -486,12 +508,23 @@ function splitState(row: ImportExpense) {
   return { label: t('expenses.importRemaining', { value: moneyIn(left, row.currency, t('common.currency')) }) + suffix, className: 'text-amber-600' }
 }
 
-const kindTotals = computed(() => {
-  const map = new Map<string, { key: string; kind: ImportExpenseKind; currency: CurrencyCode; amount: number }>()
+const typeTotals = computed(() => {
+  const map = new Map<
+    string,
+    { key: string; typeId: number; typeName: string; typeCode?: string | null; currency: CurrencyCode; amount: number }
+  >()
   for (const row of rows.value) {
     const currency = row.currency || 'UZS'
-    const key = `${row.kind}:${currency}`
-    const cur = map.get(key) || { key, kind: row.kind, currency, amount: 0 }
+    const typeId = Number(row.typeId || 0)
+    const key = `${typeId}:${currency}`
+    const cur = map.get(key) || {
+      key,
+      typeId,
+      typeName: typeLabel(typeId, row.typeName),
+      typeCode: row.typeCode,
+      currency,
+      amount: 0,
+    }
     cur.amount += Number(row.amount || 0)
     map.set(key, cur)
   }
@@ -526,7 +559,7 @@ const exceedsCash = computed(() => !!selectedCash.value && Number(form.amount ||
 const canSubmit = computed(
   () =>
     form.orderId > 0 &&
-    !!form.kind &&
+    form.typeId > 0 &&
     !!selectedCash.value &&
     Number(form.amount || 0) > 0 &&
     !exceedsCash.value &&
@@ -595,9 +628,19 @@ async function loadCash() {
       available: Number(c.available || 0),
       operationalAvailable: Number(c.operationalAvailable ?? c.available ?? 0),
       vaultAvailable: Number(c.vaultAvailable ?? 0),
+      investorAvailable: c.investorAvailable != null ? Number(c.investorAvailable) : undefined,
     }))
   } catch {
     cash.value = []
+  }
+}
+
+async function loadTypes() {
+  try {
+    const res = await fetchImportExpenseTypes()
+    types.value = res.data || []
+  } catch {
+    types.value = []
   }
 }
 
@@ -619,7 +662,7 @@ async function load() {
       startDate: filterFrom.value,
       endDate: filterTo.value,
       warehouseOrderId: filterOrderId.value > 0 ? filterOrderId.value : undefined,
-      kind: filterKind.value === 'ALL' ? undefined : filterKind.value,
+      typeId: filterTypeId.value > 0 ? filterTypeId.value : undefined,
     })
     rows.value = res.data || []
   } catch (e) {
@@ -630,7 +673,7 @@ async function load() {
   }
 }
 
-watch([filterOrderId, filterKind], () => {
+watch([filterOrderId, filterTypeId], () => {
   void load()
 })
 
@@ -638,7 +681,7 @@ function resetForm() {
   editingId.value = null
   editingSpend.value = null
   form.orderId = 0
-  form.kind = 'ROAD'
+  form.typeId = defaultTypeId()
   setAmount(null)
   form.expenseDate = today()
   form.description = ''
@@ -663,7 +706,7 @@ async function openEdit(row: ImportExpense) {
   editingSpend.value = row.paymentTypeId
     ? { paymentTypeId: row.paymentTypeId, currency, amount: Number(row.amount), cashSource: source }
     : null
-  form.kind = row.kind
+  form.typeId = row.typeId || defaultTypeId()
   setAmount(Number(row.amount))
   form.expenseDate = row.expenseDate
   form.description = row.description || ''
@@ -683,7 +726,7 @@ async function onSubmit() {
   try {
     const payload = {
       warehouseOrderId: form.orderId,
-      kind: form.kind,
+      typeId: form.typeId,
       amount: Number(form.amount),
       expenseDate: form.expenseDate,
       description: form.description.trim() || undefined,
@@ -708,7 +751,7 @@ async function openSplit(row: ImportExpense) {
   splitTotal.value = groupTotal(row)
   splitPaymentCount.value = Number(row.paymentCount || 1)
   splitCurrency.value = row.currency || 'UZS'
-  splitHead.value = `${orderLine(row)} · ${kindLabel(row.kind)}`
+  splitHead.value = `${orderLine(row)} · ${typeLabel(row.typeId, row.typeName)}`
   splitLines.value = []
   formError.value = null
   splitModal.value = true
@@ -793,6 +836,7 @@ async function onDelete(row: ImportExpense) {
 }
 
 onMounted(() => {
+  void loadTypes()
   void loadOrders()
   void load()
 })
@@ -826,7 +870,8 @@ onMounted(() => {
 .seg-btn { border-radius: 0.375rem; padding: 0.25rem 0.75rem; font-size: 0.8125rem; font-weight: 500; color: #667085; }
 .seg-btn.active { background: #fff; color: #465fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08); }
 .cur-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; border-radius: 0.625rem; background: #f2f4f7; padding: 0.25rem; }
-.cur-switch-btn { display: inline-flex; height: 2.25rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; color: #667085; }
+.cur-switch.cols-auto { grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); }
+.cur-switch-btn { display: inline-flex; min-height: 2.25rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.5rem; padding: 0.35rem 0.5rem; font-size: 0.875rem; font-weight: 500; color: #667085; }
 .cur-switch-btn.active { background: #fff; color: #465fff; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.1); }
 .icon-btn { display: inline-flex; height: 2.5rem; width: 2.5rem; align-items: center; justify-content: center; border-radius: 0.5rem; border: 1px solid #d1d5db; color: #667085; background: transparent; }
 .icon-btn:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -836,6 +881,8 @@ onMounted(() => {
 .lbl-block-label { display: block; margin-bottom: 0.375rem; font-size: 0.8125rem; font-weight: 500; color: #374151; }
 .filter-date { width: 9.5rem; }
 .filter-order { min-width: 16rem; flex: 1 1 16rem; }
+.filter-type { min-width: 12rem; flex: 0 1 14rem; }
+.kind-badge.generic, .total-chip.generic { background: #f2f4f7; color: #344054; }
 .field-plain { height: 2.5rem; }
 .hint-box { border-radius: 0.5rem; border: 1px dashed #d0d5dd; padding: 0.75rem; text-align: center; font-size: 0.8125rem; color: #667085; }
 .cash-card { display: flex; width: 100%; align-items: center; gap: 0.625rem; border-radius: 0.625rem; border: 1px solid #e4e7ec; padding: 0.625rem 0.75rem; color: #344054; text-align: start; }
@@ -882,6 +929,7 @@ onMounted(() => {
 .dark .hint-box { border-color: #344054; }
 .dark .total-chip.road, .dark .kind-badge.road { background: rgb(239 104 32 / 12%); color: #fd853a; }
 .dark .total-chip.duty, .dark .kind-badge.duty { background: rgb(46 144 250 / 12%); color: #84caff; }
+.dark .kind-badge.generic, .dark .total-chip.generic { background: rgb(255 255 255 / 8%); color: #d0d5dd; }
 .dark .close-btn:hover { background: rgb(255 255 255 / 5%); color: rgba(255, 255, 255, 0.8); }
 .dark .stat-card.pay { background: rgb(46 144 250 / 12%); border-color: rgb(46 144 250 / 28%); color: #84caff; }
 .dark .stat-card.done, .dark .stat-card.left.clear { background: rgb(18 183 106 / 12%); border-color: rgb(18 183 106 / 28%); color: #6ce9a6; }

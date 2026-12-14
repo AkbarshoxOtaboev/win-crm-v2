@@ -8,8 +8,10 @@ import org.springframework.stereotype.Service;
 import uz.script.wincrm.audit.AuditAction;
 import uz.script.wincrm.audit.Auditable;
 import uz.script.wincrm.currency.Currency;
+import uz.script.wincrm.currency.CurrencyMath;
 import uz.script.wincrm.exceptions.BadRequestException;
 import uz.script.wincrm.exceptions.ResourceNotFoundException;
+import uz.script.wincrm.expense.repository.ImportExpenseAllocationRepository;
 import uz.script.wincrm.goods.Goods;
 import uz.script.wincrm.goods.enums.Type;
 import uz.script.wincrm.goods.repository.GoodsRepository;
@@ -32,7 +34,9 @@ import uz.script.wincrm.warehouse.service.WarehouseOrderItemService;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -48,6 +52,7 @@ public class WarehouseOrderItemServiceImpl implements WarehouseOrderItemService 
     private final WarehouseOrderItemMapper mapper;
     private final StockService stockService;
     private final SupplierBalanceService supplierBalanceService;
+    private final ImportExpenseAllocationRepository importAllocationRepository;
 
     @Override
     @Auditable(
@@ -103,7 +108,7 @@ public class WarehouseOrderItemServiceImpl implements WarehouseOrderItemService 
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Warehouse order item not found with id: " + id));
 
-        return mapper.toResponse(item);
+        return withImportExpenses(List.of(mapper.toResponse(item)), List.of(item)).get(0);
     }
 
     @Override
@@ -122,10 +127,50 @@ public class WarehouseOrderItemServiceImpl implements WarehouseOrderItemService 
     public List<WarehouseOrderItemResponse> fetchByWarehouseOrderId(Long warehouseOrderId) {
         log.info("Fetch warehouse order items by order id {}", warehouseOrderId);
 
-        return repository.findOrderedByWarehouseOrderId(warehouseOrderId)
-                .stream()
-                .map(mapper::toResponse)
-                .toList();
+        List<WarehouseOrderItem> items = repository.findOrderedByWarehouseOrderId(warehouseOrderId);
+        List<WarehouseOrderItemResponse> responses = items.stream().map(mapper::toResponse).toList();
+        return withImportExpenses(responses, items);
+    }
+
+    /**
+     * Taqsimlangan import xarajatlar (so'm ekvivalent). Sotish narxiga ta'sir qilmaydi.
+     */
+    private List<WarehouseOrderItemResponse> withImportExpenses(
+            List<WarehouseOrderItemResponse> responses,
+            List<WarehouseOrderItem> items
+    ) {
+        if (responses.isEmpty()) {
+            return responses;
+        }
+        List<Long> itemIds = items.stream().map(WarehouseOrderItem::getId).toList();
+        Map<Long, BigDecimal> byItem = new HashMap<>();
+        for (Object[] row : importAllocationRepository.sumByItemAndCurrency(itemIds)) {
+            Long itemId = (Long) row[0];
+            Currency currency = CurrencyMath.orBase((Currency) row[1]);
+            BigDecimal amount = row[2] instanceof BigDecimal d ? d : new BigDecimal(row[2].toString());
+            WarehouseOrderItem item = items.stream().filter(i -> i.getId().equals(itemId)).findFirst().orElse(null);
+            WarehouseOrder order = item != null ? item.getWarehouseOrder() : null;
+            BigDecimal som = toSom(amount, currency, order);
+            byItem.merge(itemId, som, BigDecimal::add);
+        }
+        for (WarehouseOrderItemResponse response : responses) {
+            response.setImportExpenseAmount(byItem.getOrDefault(response.getId(), BigDecimal.ZERO));
+        }
+        return responses;
+    }
+
+    private static BigDecimal toSom(BigDecimal amount, Currency currency, WarehouseOrder order) {
+        if (amount == null || amount.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        if (currency == null || currency.isBase()) {
+            return amount;
+        }
+        BigDecimal rate = order != null ? order.getExchangeRate() : null;
+        if (rate != null && rate.signum() > 0) {
+            return amount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+        }
+        return amount;
     }
 
     @Override

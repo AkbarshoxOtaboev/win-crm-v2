@@ -60,6 +60,7 @@ export interface CashAvailable {
   available: number
   operationalAvailable?: number
   vaultAvailable?: number
+  investorAvailable?: number
 }
 
 export function fetchCashAvailable() {

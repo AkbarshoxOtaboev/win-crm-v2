@@ -1,6 +1,5 @@
 package uz.script.wincrm.expense.service;
 
-import uz.script.wincrm.expense.ImportExpenseKind;
 import uz.script.wincrm.expense.dto.ImportExpenseDTO;
 import uz.script.wincrm.expense.dto.ImportExpenseSplitDTO;
 import uz.script.wincrm.expense.response.ImportExpenseItemOption;
@@ -20,9 +19,9 @@ public interface ImportExpenseService {
 
     void delete(Long id);
 
-    List<ImportExpenseResponse> search(LocalDate startDate, LocalDate endDate, Long warehouseOrderId, ImportExpenseKind kind);
+    List<ImportExpenseResponse> search(LocalDate startDate, LocalDate endDate, Long warehouseOrderId, Long typeId);
 
-    List<ImportExpenseRecordedResponse> recorded(Long warehouseOrderItemId, ImportExpenseKind kind, Long excludeId);
+    List<ImportExpenseRecordedResponse> recorded(Long warehouseOrderItemId, Long typeId, Long excludeId);
 
     List<ImportExpenseOrderOption> orders();
 

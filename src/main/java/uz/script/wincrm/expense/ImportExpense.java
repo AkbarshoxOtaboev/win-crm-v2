@@ -50,9 +50,10 @@ public class ImportExpense extends FilialScopedEntity {
     @Column(name = "warehouse_order_item_id")
     private Long itemId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private ImportExpenseKind kind;
+    /** Migratsiyadan keyin to'ldiriladi; create/update da majburiy. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "import_expense_type_id")
+    private ImportExpenseType type;
 
     @Column(nullable = false, precision = 38, scale = 2)
     private BigDecimal amount;

@@ -6,7 +6,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import uz.script.wincrm.currency.Currency;
 import uz.script.wincrm.expense.ImportExpenseAllocation;
-import uz.script.wincrm.expense.ImportExpenseKind;
 
 import java.util.Collection;
 import java.util.List;
@@ -14,13 +13,13 @@ import java.util.List;
 @Repository
 public interface ImportExpenseAllocationRepository extends JpaRepository<ImportExpenseAllocation, Long> {
 
-    List<ImportExpenseAllocation> findByOrderIdAndKindAndCurrency(Long orderId, ImportExpenseKind kind, Currency currency);
+    List<ImportExpenseAllocation> findByOrderIdAndTypeIdAndCurrency(Long orderId, Long typeId, Currency currency);
 
     @Query("""
-            select a.orderId, a.kind, a.currency, coalesce(sum(a.amount), 0)
+            select a.orderId, a.typeId, a.currency, coalesce(sum(a.amount), 0)
             from ImportExpenseAllocation a
             where a.orderId in :orderIds
-            group by a.orderId, a.kind, a.currency
+            group by a.orderId, a.typeId, a.currency
             """)
     List<Object[]> sumByOrderGroups(@Param("orderIds") List<Long> orderIds);
 

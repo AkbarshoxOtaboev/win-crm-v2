@@ -16,13 +16,14 @@ import uz.script.wincrm.exceptions.BadRequestException;
 import uz.script.wincrm.exceptions.ResourceNotFoundException;
 import uz.script.wincrm.expense.ImportExpense;
 import uz.script.wincrm.expense.ImportExpenseAllocation;
-import uz.script.wincrm.expense.ImportExpenseKind;
+import uz.script.wincrm.expense.ImportExpenseType;
 import uz.script.wincrm.expense.dto.ImportExpenseDTO;
 import uz.script.wincrm.expense.dto.ImportExpenseSplitDTO;
 import uz.script.wincrm.expense.dto.ImportExpenseSplitLineDTO;
 import uz.script.wincrm.expense.mapper.ImportExpenseMapper;
 import uz.script.wincrm.expense.repository.ImportExpenseAllocationRepository;
 import uz.script.wincrm.expense.repository.ImportExpenseRepository;
+import uz.script.wincrm.expense.repository.ImportExpenseTypeRepository;
 import uz.script.wincrm.expense.response.ImportExpenseItemOption;
 import uz.script.wincrm.expense.response.ImportExpenseOrderOption;
 import uz.script.wincrm.expense.response.ImportExpenseRecordedResponse;
@@ -56,6 +57,7 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
 
     private final ImportExpenseRepository repository;
     private final ImportExpenseAllocationRepository allocationRepository;
+    private final ImportExpenseTypeRepository typeRepository;
     private final ImportExpenseMapper mapper;
     private final WarehouseOrderRepository orderRepository;
     private final WarehouseOrderItemRepository itemRepository;
@@ -67,12 +69,13 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
     @Auditable(action = AuditAction.CREATE, entity = "ImportExpense")
     public ImportExpenseResponse create(ImportExpenseDTO dto) {
         WarehouseOrder order = order(dto.getWarehouseOrderId());
+        ImportExpenseType type = type(dto.getTypeId());
         CashSource cashSource = CashSourceAccess.resolve(dto.getCashSource());
-        PaymentType type = checkCash(dto.getPaymentTypeId(), dto.getAmount(), null, cashSource);
+        PaymentType paymentType = checkCash(dto.getPaymentTypeId(), dto.getAmount(), null, cashSource);
 
         ImportExpense entity = ImportExpense.builder()
                 .orderId(order.getId())
-                .kind(dto.getKind())
+                .type(type)
                 .amount(dto.getAmount())
                 .expenseDate(dto.getExpenseDate())
                 .description(blankToNull(dto.getDescription()))
@@ -80,9 +83,9 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
                 .cashSource(cashSource)
                 .build();
         applyOrder(entity, order);
-        applyCash(entity, type);
+        applyCash(entity, paymentType);
         entity = repository.save(entity);
-        log.info("Import expense created. Order {}, kind {}, amount {}", order.getId(), dto.getKind(), dto.getAmount());
+        log.info("Import expense created. Order {}, type {}, amount {}", order.getId(), type.getId(), dto.getAmount());
         ImportExpenseResponse response = mapper.toResponse(entity);
         response.setAllocatedAmount(BigDecimal.ZERO);
         return response;
@@ -95,14 +98,14 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
         CashSpend previous = CashSpend.of(entity);
         CashSource cashSource = CashSourceAccess.resolve(
                 dto.getCashSource() != null ? dto.getCashSource() : previous.cashSource());
-        PaymentType type = checkCash(
+        PaymentType paymentType = checkCash(
                 dto.getPaymentTypeId() != null ? dto.getPaymentTypeId() : previous.paymentTypeId(),
                 dto.getAmount() != null ? dto.getAmount() : entity.getAmount(),
                 previous,
                 cashSource);
 
         Long oldOrderId = entity.getOrderId();
-        ImportExpenseKind oldKind = entity.getKind();
+        Long oldTypeId = entity.getType() != null ? entity.getType().getId() : null;
         Currency oldCurrency = CurrencyMath.orBase(entity.getCurrency());
 
         if (!dto.getWarehouseOrderId().equals(entity.getOrderId())) {
@@ -112,14 +115,14 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
             applyOrder(entity, order);
         }
 
-        entity.setKind(dto.getKind());
+        entity.setType(type(dto.getTypeId()));
         entity.setAmount(dto.getAmount());
         entity.setExpenseDate(dto.getExpenseDate());
         entity.setDescription(blankToNull(dto.getDescription()));
         entity.setCashSource(cashSource);
-        applyCash(entity, type);
+        applyCash(entity, paymentType);
         entity = repository.save(entity);
-        clearGroupIfEmpty(oldOrderId, oldKind, oldCurrency);
+        clearGroupIfEmpty(oldOrderId, oldTypeId, oldCurrency);
         return withAllocated(List.of(entity)).get(0);
     }
 
@@ -128,16 +131,16 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
     public void delete(Long id) {
         ImportExpense entity = find(id);
         Long orderId = entity.getOrderId();
-        ImportExpenseKind kind = entity.getKind();
+        Long typeId = entity.getType() != null ? entity.getType().getId() : null;
         Currency currency = CurrencyMath.orBase(entity.getCurrency());
         entity.setStatus(Status.DELETED);
         repository.save(entity);
-        clearGroupIfEmpty(orderId, kind, currency);
+        clearGroupIfEmpty(orderId, typeId, currency);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<ImportExpenseResponse> search(LocalDate startDate, LocalDate endDate, Long warehouseOrderId, ImportExpenseKind kind) {
+    public List<ImportExpenseResponse> search(LocalDate startDate, LocalDate endDate, Long warehouseOrderId, Long typeId) {
         if (startDate == null || endDate == null) {
             throw new BadRequestException("Sana oralig'ini kiriting");
         }
@@ -146,19 +149,19 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
         }
         List<ImportExpense> expenses = repository.findByExpenseDateBetweenOrderByExpenseDateDescIdDesc(startDate, endDate).stream()
                 .filter(e -> warehouseOrderId == null || warehouseOrderId.equals(e.getOrderId()))
-                .filter(e -> kind == null || kind == e.getKind())
+                .filter(e -> typeId == null || (e.getType() != null && typeId.equals(e.getType().getId())))
                 .toList();
         return withAllocated(expenses);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<ImportExpenseRecordedResponse> recorded(Long warehouseOrderItemId, ImportExpenseKind kind, Long excludeId) {
-        if (warehouseOrderItemId == null || kind == null) {
+    public List<ImportExpenseRecordedResponse> recorded(Long warehouseOrderItemId, Long typeId, Long excludeId) {
+        if (warehouseOrderItemId == null || typeId == null) {
             throw new BadRequestException("Pozitsiya va xarajat turi kerak");
         }
         long exclude = excludeId != null ? excludeId : 0L;
-        return repository.sumByItemAndKind(warehouseOrderItemId, kind, exclude).stream()
+        return repository.sumByItemAndType(warehouseOrderItemId, typeId, exclude).stream()
                 .map(row -> ImportExpenseRecordedResponse.builder()
                         .currency(CurrencyMath.orBase((Currency) row[0]))
                         .amount(row[1] instanceof BigDecimal d ? d : new BigDecimal(row[1].toString()))
@@ -206,6 +209,14 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
                 .orElseThrow(() -> new ResourceNotFoundException("Import xarajati topilmadi: " + id));
     }
 
+    private ImportExpenseType type(Long id) {
+        if (id == null) {
+            throw new BadRequestException("Xarajat turini tanlang");
+        }
+        return typeRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Import xarajat turi topilmadi: " + id));
+    }
+
     private WarehouseOrder order(Long id) {
         if (id == null) {
             throw new BadRequestException("Kirim buyurtmani tanlang");
@@ -224,14 +235,18 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
     @Auditable(action = AuditAction.UPDATE, entity = "ImportExpenseAllocation")
     public ImportExpenseSplitResponse saveSplit(Long id, ImportExpenseSplitDTO dto) {
         ImportExpense expense = find(id);
+        Long typeId = expense.getType() != null ? expense.getType().getId() : null;
+        if (typeId == null) {
+            throw new BadRequestException("Import xarajat turi topilmadi");
+        }
         Currency currency = CurrencyMath.orBase(expense.getCurrency());
-        BigDecimal paymentTotal = paymentTotal(expense.getOrderId(), expense.getKind(), currency);
+        BigDecimal paymentTotal = paymentTotal(expense.getOrderId(), typeId, currency);
         List<WarehouseOrderItem> items = itemRepository.findOrderedByWarehouseOrderId(expense.getOrderId());
         Map<Long, WarehouseOrderItem> byId = new HashMap<>();
         for (WarehouseOrderItem item : items) {
             byId.put(item.getId(), item);
         }
-        Map<Long, ImportExpenseAllocation> previous = allocationsByItem(expense.getOrderId(), expense.getKind(), currency);
+        Map<Long, ImportExpenseAllocation> previous = allocationsByItem(expense.getOrderId(), typeId, currency);
 
         List<ImportExpenseAllocation> next = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
@@ -257,7 +272,7 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
             sum = sum.add(amount);
             ImportExpenseAllocation row = ImportExpenseAllocation.builder()
                     .orderId(expense.getOrderId())
-                    .kind(expense.getKind())
+                    .typeId(typeId)
                     .currency(currency)
                     .itemId(line.getWarehouseOrderItemId())
                     .amount(amount)
@@ -276,7 +291,7 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
         if (sum.compareTo(paymentTotal) > 0) {
             throw new BadRequestException("Taqsimot umumiy to'lovlardan oshmasin");
         }
-        clearGroup(expense.getOrderId(), expense.getKind(), currency);
+        clearGroup(expense.getOrderId(), typeId, currency);
         allocationRepository.saveAll(next);
         return toSplit(expense);
     }
@@ -289,36 +304,35 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
         entity.setOrderArrivalDate(order.getArrivalDate());
     }
 
-    private void clearGroup(Long orderId, ImportExpenseKind kind, Currency currency) {
-        if (orderId == null || kind == null) {
+    private void clearGroup(Long orderId, Long typeId, Currency currency) {
+        if (orderId == null || typeId == null) {
             return;
         }
-        for (ImportExpenseAllocation row : allocationRepository.findByOrderIdAndKindAndCurrency(
-                orderId, kind, CurrencyMath.orBase(currency))) {
+        for (ImportExpenseAllocation row : allocationRepository.findByOrderIdAndTypeIdAndCurrency(
+                orderId, typeId, CurrencyMath.orBase(currency))) {
             row.setStatus(Status.DELETED);
         }
     }
 
-    private void clearGroupIfEmpty(Long orderId, ImportExpenseKind kind, Currency currency) {
-        if (orderId == null || kind == null) {
+    private void clearGroupIfEmpty(Long orderId, Long typeId, Currency currency) {
+        if (orderId == null || typeId == null) {
             return;
         }
         Currency cur = CurrencyMath.orBase(currency);
-        if (repository.countByOrderIdAndKindAndCurrency(orderId, kind, cur) == 0) {
-            clearGroup(orderId, kind, cur);
+        if (repository.countByOrderIdAndType_IdAndCurrency(orderId, typeId, cur) == 0) {
+            clearGroup(orderId, typeId, cur);
         }
     }
 
-    private BigDecimal paymentTotal(Long orderId, ImportExpenseKind kind, Currency currency) {
-        BigDecimal total = repository.sumAmountByGroup(orderId, kind, CurrencyMath.orBase(currency));
+    private BigDecimal paymentTotal(Long orderId, Long typeId, Currency currency) {
+        BigDecimal total = repository.sumAmountByGroup(orderId, typeId, CurrencyMath.orBase(currency));
         return total != null ? total : BigDecimal.ZERO;
     }
 
-    /** Bir pozitsiya uchun bir necha eski yozuv bo'lsa, summalarni qo'shib snapshotni saqlaydi. */
-    private Map<Long, ImportExpenseAllocation> allocationsByItem(Long orderId, ImportExpenseKind kind, Currency currency) {
+    private Map<Long, ImportExpenseAllocation> allocationsByItem(Long orderId, Long typeId, Currency currency) {
         Map<Long, ImportExpenseAllocation> byItem = new HashMap<>();
-        for (ImportExpenseAllocation row : allocationRepository.findByOrderIdAndKindAndCurrency(
-                orderId, kind, CurrencyMath.orBase(currency))) {
+        for (ImportExpenseAllocation row : allocationRepository.findByOrderIdAndTypeIdAndCurrency(
+                orderId, typeId, CurrencyMath.orBase(currency))) {
             ImportExpenseAllocation existing = byItem.get(row.getItemId());
             if (existing == null) {
                 byItem.put(row.getItemId(), ImportExpenseAllocation.builder()
@@ -344,16 +358,16 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
         List<Long> orderIds = expenses.stream().map(ImportExpense::getOrderId).distinct().toList();
         if (!orderIds.isEmpty()) {
             for (Object[] row : allocationRepository.sumByOrderGroups(orderIds)) {
-                allocated.put(groupKey((Long) row[0], (ImportExpenseKind) row[1], (Currency) row[2]), (BigDecimal) row[3]);
+                allocated.put(groupKey((Long) row[0], (Long) row[1], (Currency) row[2]), (BigDecimal) row[3]);
             }
         }
         for (ImportExpense e : expenses) {
-            String key = groupKey(e.getOrderId(), e.getKind(), e.getCurrency());
+            String key = groupKey(e.getOrderId(), typeIdOf(e), e.getCurrency());
             payments.merge(key, nz(e.getAmount()), BigDecimal::add);
             counts.merge(key, 1, Integer::sum);
         }
         return expenses.stream().map(e -> {
-            String key = groupKey(e.getOrderId(), e.getKind(), e.getCurrency());
+            String key = groupKey(e.getOrderId(), typeIdOf(e), e.getCurrency());
             ImportExpenseResponse response = mapper.toResponse(e);
             response.setGroupAmount(payments.getOrDefault(key, BigDecimal.ZERO));
             response.setAllocatedAmount(allocated.getOrDefault(key, BigDecimal.ZERO));
@@ -363,14 +377,15 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
     }
 
     private ImportExpenseSplitResponse toSplit(ImportExpense expense) {
+        Long typeId = typeIdOf(expense);
         Currency currency = CurrencyMath.orBase(expense.getCurrency());
-        BigDecimal payments = paymentTotal(expense.getOrderId(), expense.getKind(), currency);
-        Map<Long, ImportExpenseAllocation> saved = allocationsByItem(expense.getOrderId(), expense.getKind(), currency);
+        BigDecimal payments = paymentTotal(expense.getOrderId(), typeId, currency);
+        Map<Long, ImportExpenseAllocation> saved = allocationsByItem(expense.getOrderId(), typeId, currency);
         BigDecimal allocated = saved.values().stream()
                 .map(a -> nz(a.getAmount()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        int paymentCount = (int) repository.countByOrderIdAndKindAndCurrency(
-                expense.getOrderId(), expense.getKind(), currency);
+        int paymentCount = (int) repository.countByOrderIdAndType_IdAndCurrency(
+                expense.getOrderId(), typeId, currency);
 
         List<WarehouseOrderItem> items = itemRepository.findOrderedByWarehouseOrderId(expense.getOrderId());
         List<ImportExpenseSplitLineResponse> lines = new ArrayList<>();
@@ -411,7 +426,8 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
                 .expenseId(expense.getId())
                 .warehouseOrderId(expense.getOrderId())
                 .supplierName(expense.getSupplierName())
-                .kind(expense.getKind())
+                .typeId(typeId)
+                .typeName(expense.getType() != null ? expense.getType().getName() : null)
                 .amount(payments)
                 .allocatedAmount(allocated)
                 .paymentCount(paymentCount)
@@ -420,8 +436,12 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
                 .build();
     }
 
-    private static String groupKey(Long orderId, ImportExpenseKind kind, Currency currency) {
-        return orderId + ":" + kind + ":" + CurrencyMath.orBase(currency);
+    private static Long typeIdOf(ImportExpense e) {
+        return e.getType() != null ? e.getType().getId() : null;
+    }
+
+    private static String groupKey(Long orderId, Long typeId, Currency currency) {
+        return orderId + ":" + typeId + ":" + CurrencyMath.orBase(currency);
     }
 
     private static BigDecimal nz(BigDecimal value) {
@@ -462,6 +482,9 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
     private PaymentType checkCash(Long paymentTypeId, BigDecimal amount, CashSpend previous, CashSource cashSource) {
         if (paymentTypeId == null) {
             throw new BadRequestException("Xarajat qaysi kassadan qilinishini tanlang");
+        }
+        if (cashSource == CashSource.INVESTOR) {
+            throw new BadRequestException("Import xarajatini Investor kassasidan yozib bo'lmaydi");
         }
         PaymentType type = paymentTypeRepository.findById(paymentTypeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment type not found with id: " + paymentTypeId));

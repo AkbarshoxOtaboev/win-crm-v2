@@ -6,9 +6,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import uz.script.wincrm.cash.repository.CashHandoverRepository;
+import uz.script.wincrm.cash.repository.InvestorIncomeRepository;
 import uz.script.wincrm.cash.service.CashAvailabilityService;
 import uz.script.wincrm.currency.Currency;
 import uz.script.wincrm.expense.repository.ExpenseRepository;
+import uz.script.wincrm.expense.repository.ImportExpenseRepository;
 import uz.script.wincrm.payment.PaymentType;
 import uz.script.wincrm.payment.repository.PaymentRepository;
 import uz.script.wincrm.payment.repository.PaymentTypeRepository;
@@ -33,6 +35,8 @@ class CashAvailabilityServiceTest {
     @Mock SupplierPaymentRepository supplierPaymentRepository;
     @Mock CashHandoverRepository cashHandoverRepository;
     @Mock ExpenseRepository expenseRepository;
+    @Mock ImportExpenseRepository importExpenseRepository;
+    @Mock InvestorIncomeRepository investorIncomeRepository;
     @Mock PaymentTypeRepository paymentTypeRepository;
 
     @InjectMocks CashAvailabilityService service;
@@ -47,6 +51,8 @@ class CashAvailabilityServiceTest {
                 .thenReturn(rows(1L, Currency.UZS, "300"));
         when(expenseRepository.sumCashByType(any(), any(), eq(CashSource.OPERATIONAL)))
                 .thenReturn(rows(1L, Currency.UZS, "50"));
+        when(importExpenseRepository.sumCashByType(any(), any(), eq(CashSource.OPERATIONAL)))
+                .thenReturn(List.of());
 
         BigDecimal available = service.available(1L, Currency.UZS, CashSource.OPERATIONAL);
         // 1000 - 100 - 300 - 50 = 550
@@ -61,6 +67,8 @@ class CashAvailabilityServiceTest {
                 .thenReturn(rows(1L, Currency.UZS, "50"));
         when(expenseRepository.sumCashByType(any(), any(), eq(CashSource.VAULT)))
                 .thenReturn(rows(1L, Currency.UZS, "25"));
+        when(importExpenseRepository.sumCashByType(any(), any(), eq(CashSource.VAULT)))
+                .thenReturn(List.of());
 
         BigDecimal vault = service.available(1L, Currency.UZS, CashSource.VAULT);
         // 400 - 50 - 25 = 325
@@ -80,6 +88,8 @@ class CashAvailabilityServiceTest {
                 .thenReturn(rows(1L, Currency.UZS, "200"));
         when(expenseRepository.sumCashByType(any(), any(), eq(CashSource.OPERATIONAL)))
                 .thenReturn(List.of());
+        when(importExpenseRepository.sumCashByType(any(), any(), eq(CashSource.OPERATIONAL)))
+                .thenReturn(List.of());
 
         when(cashHandoverRepository.sumAcceptedByType(any(), any()))
                 .thenReturn(rows(1L, Currency.UZS, "200"));
@@ -87,11 +97,16 @@ class CashAvailabilityServiceTest {
                 .thenReturn(List.of());
         when(expenseRepository.sumCashByType(any(), any(), eq(CashSource.VAULT)))
                 .thenReturn(List.of());
+        when(importExpenseRepository.sumCashByType(any(), any(), eq(CashSource.VAULT)))
+                .thenReturn(List.of());
+        when(investorIncomeRepository.sumCashByType(any(), any()))
+                .thenReturn(List.of());
 
         var list = service.balances();
         assertEquals(1, list.size());
         assertEquals(0, new BigDecimal("800").compareTo(list.getFirst().getOperationalAvailable()));
         assertEquals(0, new BigDecimal("200").compareTo(list.getFirst().getVaultAvailable()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(list.getFirst().getInvestorAvailable()));
         assertEquals(list.getFirst().getOperationalAvailable(), list.getFirst().getAvailable());
     }
 

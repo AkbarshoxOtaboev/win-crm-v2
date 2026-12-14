@@ -97,9 +97,11 @@
       <button type="button" class="tab" :class="{ active: tab === 'expenses' }" @click="tab = 'expenses'">{{ t('nav.expenses') }}</button>
       <button type="button" class="tab" :class="{ active: tab === 'import' }" @click="tab = 'import'">{{ t('expenses.importTab') }}</button>
       <button type="button" class="tab" :class="{ active: tab === 'categories' }" @click="tab = 'categories'">{{ t('expenses.categories') }}</button>
+      <button type="button" class="tab" :class="{ active: tab === 'importTypes' }" @click="tab = 'importTypes'">{{ t('expenses.importTypesTab') }}</button>
     </div>
 
     <ImportExpensesPanel v-if="tab === 'import'" @changed="loadCash(true)" />
+    <ImportExpenseTypesPanel v-if="tab === 'importTypes'" />
 
     <!-- Expenses -->
     <div v-show="tab === 'expenses'" class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
@@ -558,6 +560,7 @@ import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import RowActions from '@/components/crm/RowActions.vue'
 import ImportExpensesPanel from '@/views/crm/ImportExpensesPanel.vue'
+import ImportExpenseTypesPanel from '@/views/crm/ImportExpenseTypesPanel.vue'
 import {
   createExpense,
   createExpenseCategory,
@@ -583,7 +586,7 @@ import { amountToText, formatAmountInput, formatDate } from '@/utils/format'
 const { t } = useI18n()
 const auth = useAuthStore()
 const { writeBlocked } = useFilialScope()
-const tab = ref<'expenses' | 'import' | 'categories'>('expenses')
+const tab = ref<'expenses' | 'import' | 'categories' | 'importTypes'>('expenses')
 const expenses = ref<Expense[]>([])
 const categories = ref<ExpenseCategory[]>([])
 const cash = ref<CashAvailable[]>([])
