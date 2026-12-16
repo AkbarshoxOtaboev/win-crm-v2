@@ -76,14 +76,18 @@ export interface CashBalance {
   closing: number
 }
 
+export type FxSource = 'CLIENT' | 'SUPPLIER'
+
 export interface FxDifferenceRow {
   paymentId: number
   paymentDate: string
-  saleOrderId: number
+  saleOrderId?: number | null
   orderNumber?: string | null
   orderDate?: string | null
   clientId?: number | null
   clientFullName?: string | null
+  supplierId?: number | null
+  supplierName?: string | null
   debtCurrency: CurrencyCode
   appliedAmount: number
   paidAmount: number
@@ -224,8 +228,11 @@ export function fetchProfitReport(from: string, to: string, currency: CurrencyCo
   return apiRequest<RestApiResponse<ProfitReport>>(`/api/dashboard/profit?${q}`)
 }
 
-export function fetchFxDifference(from: string, to: string) {
-  return apiRequest<RestApiResponse<FxDifference>>(
-    `/api/dashboard/fx-difference?fromDate=${encodeURIComponent(from)}&toDate=${encodeURIComponent(to)}`,
-  )
+export function fetchFxDifference(from: string, to: string, source: FxSource = 'CLIENT') {
+  const q = new URLSearchParams({
+    fromDate: from,
+    toDate: to,
+    source,
+  })
+  return apiRequest<RestApiResponse<FxDifference>>(`/api/dashboard/fx-difference?${q}`)
 }

@@ -248,6 +248,12 @@ const router = createRouter({
       meta: { title: 'Kassa', requiresAuth: true, elevatedOnly: true },
     },
     {
+      path: '/finance/investor-incomes',
+      name: 'InvestorIncomes',
+      component: () => import('../views/crm/InvestorIncomesView.vue'),
+      meta: { title: 'Investor kirimlari', requiresAuth: true, elevatedOnly: true },
+    },
+    {
       path: '/sales/fx-difference',
       name: 'FxDifference',
       component: () => import('../views/crm/FxDifferenceView.vue'),

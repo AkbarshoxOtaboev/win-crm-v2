@@ -182,7 +182,7 @@
 
           <div v-if="auth.isElevated">
             <span class="lbl">{{ t('expenses.cashSource') }} <span class="req">*</span></span>
-            <div class="cur-switch" role="radiogroup">
+            <div class="cur-switch" :class="{ 'cols-3': canUseInvestor }" role="radiogroup">
               <button
                 type="button"
                 class="cur-switch-btn"
@@ -198,6 +198,15 @@
                 @click="setCashSource('VAULT')"
               >
                 {{ t('expenses.vault') }}
+              </button>
+              <button
+                v-if="canUseInvestor"
+                type="button"
+                class="cur-switch-btn"
+                :class="{ active: form.cashSource === 'INVESTOR' }"
+                @click="setCashSource('INVESTOR')"
+              >
+                {{ t('expenses.investor') }}
               </button>
             </div>
           </div>
@@ -531,8 +540,13 @@ const typeTotals = computed(() => {
   return [...map.values()]
 })
 
+const canUseInvestor = computed(
+  () => auth.hasRole('SUPER_ADMIN') || auth.hasRole('DIRECTOR'),
+)
+
 function poolAmount(c: CashAvailable, source: CashSource = form.cashSource) {
   if (source === 'VAULT') return Number(c.vaultAvailable ?? 0)
+  if (source === 'INVESTOR') return Number(c.investorAvailable ?? 0)
   return Number(c.operationalAvailable ?? c.available ?? 0)
 }
 
@@ -870,6 +884,7 @@ onMounted(() => {
 .seg-btn { border-radius: 0.375rem; padding: 0.25rem 0.75rem; font-size: 0.8125rem; font-weight: 500; color: #667085; }
 .seg-btn.active { background: #fff; color: #465fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08); }
 .cur-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; border-radius: 0.625rem; background: #f2f4f7; padding: 0.25rem; }
+.cur-switch.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
 .cur-switch.cols-auto { grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); }
 .cur-switch-btn { display: inline-flex; min-height: 2.25rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.5rem; padding: 0.35rem 0.5rem; font-size: 0.875rem; font-weight: 500; color: #667085; }
 .cur-switch-btn.active { background: #fff; color: #465fff; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.1); }

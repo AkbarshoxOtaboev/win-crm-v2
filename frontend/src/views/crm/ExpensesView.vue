@@ -362,7 +362,12 @@
 
           <div v-if="auth.isElevated">
             <span class="lbl">{{ t('expenses.cashSource') }} <span class="req">*</span></span>
-            <div class="cur-switch" role="radiogroup" :aria-label="t('expenses.cashSource')">
+            <div
+              class="cur-switch"
+              :class="{ 'cols-3': canUseInvestor }"
+              role="radiogroup"
+              :aria-label="t('expenses.cashSource')"
+            >
               <button
                 type="button"
                 role="radio"
@@ -383,9 +388,26 @@
               >
                 {{ t('expenses.vault') }}
               </button>
+              <button
+                v-if="canUseInvestor"
+                type="button"
+                role="radio"
+                class="cur-switch-btn"
+                :class="{ active: expenseForm.cashSource === 'INVESTOR' }"
+                :aria-checked="expenseForm.cashSource === 'INVESTOR'"
+                @click="setFormCashSource('INVESTOR')"
+              >
+                {{ t('expenses.investor') }}
+              </button>
             </div>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ expenseForm.cashSource === 'VAULT' ? t('expenses.vaultHint') : t('expenses.operationalHint') }}
+              {{
+                expenseForm.cashSource === 'VAULT'
+                  ? t('expenses.vaultHint')
+                  : expenseForm.cashSource === 'INVESTOR'
+                    ? t('expenses.investorHint')
+                    : t('expenses.operationalHint')
+              }}
             </p>
           </div>
 
@@ -784,10 +806,13 @@ watch(totalPages, (total) => {
   if (page.value > total - 1) page.value = Math.max(0, total - 1)
 })
 
+const canUseInvestor = computed(
+  () => auth.hasRole('SUPER_ADMIN') || auth.hasRole('DIRECTOR'),
+)
+
 function poolAmount(c: CashAvailable, source: CashSource = cashPool.value) {
-  if (source === 'VAULT') {
-    return Number(c.vaultAvailable ?? 0)
-  }
+  if (source === 'VAULT') return Number(c.vaultAvailable ?? 0)
+  if (source === 'INVESTOR') return Number(c.investorAvailable ?? 0)
   return Number(c.operationalAvailable ?? c.available ?? 0)
 }
 
@@ -898,6 +923,7 @@ async function loadCash(showDelta = false) {
       available: Number(c.available || 0),
       operationalAvailable: Number(c.operationalAvailable ?? c.available ?? 0),
       vaultAvailable: Number(c.vaultAvailable ?? 0),
+      investorAvailable: Number(c.investorAvailable ?? 0),
     }))
   } catch {
     cash.value = []
@@ -965,7 +991,12 @@ async function openExpenseCreate(from?: { paymentTypeId?: number; currency: Curr
   expenseForm.expenseDate = today()
   expenseForm.description = ''
   expenseForm.paymentTypeId = from?.paymentTypeId || 0
-  expenseForm.cashSource = cashPool.value === 'VAULT' && auth.isElevated ? 'VAULT' : defaultCashSource()
+  expenseForm.cashSource =
+    cashPool.value === 'INVESTOR' && canUseInvestor.value
+      ? 'INVESTOR'
+      : cashPool.value === 'VAULT' && auth.isElevated
+        ? 'VAULT'
+        : defaultCashSource()
   formError.value = null
   expenseModal.value = true
   await loadCash()
@@ -1125,6 +1156,7 @@ onBeforeUnmount(() => clearTimeout(cashDeltaTimer))
 .seg-btn.active { background: #fff; color: #465fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08); }
 
 .cur-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; border-radius: 0.625rem; background: #f2f4f7; padding: 0.25rem; }
+.cur-switch.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
 .cur-switch-btn { display: inline-flex; height: 2.25rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; color: #667085; transition: background-color 0.15s, color 0.15s; }
 .cur-switch-btn.active { background: #fff; color: #465fff; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.1); }
 .period-toggle { display: inline-grid; grid-template-columns: repeat(2, minmax(5rem, 1fr)); gap: 0.15rem; height: 2.5rem; border-radius: 0.6rem; background: #f2f4f7; padding: 0.15rem; }

@@ -35,6 +35,7 @@ export default {
     kpi: 'KPI',
     cashHandover: 'Cash handover',
     managerCash: 'Cash desk',
+    investorIncomes: 'Investor incomes',
     profitDashboard: 'Profit dashboard',
     paymentsList: 'Payments list',
     paymentsDashboard: 'Revenue dashboard',

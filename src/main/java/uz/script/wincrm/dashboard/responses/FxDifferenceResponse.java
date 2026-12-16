@@ -50,6 +50,10 @@ public class FxDifferenceResponse {
 
         private String clientFullName;
 
+        private Long supplierId;
+
+        private String supplierName;
+
         @Schema(description = "Yopilgan qarz valyutasi", example = "USD")
         private Currency debtCurrency;
 

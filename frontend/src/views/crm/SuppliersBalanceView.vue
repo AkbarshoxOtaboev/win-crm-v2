@@ -305,6 +305,15 @@
               >
                 {{ t('suppliersBalance.vault') }}
               </button>
+              <button
+                v-if="canUseInvestor"
+                type="button"
+                class="period-btn"
+                :class="{ active: form.cashSource === 'INVESTOR' }"
+                @click="form.cashSource = 'INVESTOR'"
+              >
+                {{ t('suppliersBalance.investor') }}
+              </button>
             </div>
           </div>
 
@@ -751,8 +760,13 @@ function onAmountInput(e: Event) {
   form.paidSumm = value
 }
 
+const canUseInvestor = computed(
+  () => auth.hasRole('SUPER_ADMIN') || auth.hasRole('DIRECTOR'),
+)
+
 function poolOf(c: CashAvailable, source: CashSource) {
   if (source === 'VAULT') return Number(c.vaultAvailable ?? 0)
+  if (source === 'INVESTOR') return Number(c.investorAvailable ?? 0)
   return Number(c.operationalAvailable ?? c.available ?? 0)
 }
 
@@ -777,6 +791,7 @@ async function loadCash() {
       available: Number(c.available || 0),
       operationalAvailable: Number(c.operationalAvailable ?? c.available ?? 0),
       vaultAvailable: Number(c.vaultAvailable ?? 0),
+      investorAvailable: Number(c.investorAvailable ?? 0),
     }))
   } catch {
     cash.value = []

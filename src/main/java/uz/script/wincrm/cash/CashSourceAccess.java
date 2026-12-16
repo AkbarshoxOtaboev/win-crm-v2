@@ -48,14 +48,14 @@ public final class CashSourceAccess {
         return canUseInvestorCash(currentDetailsOrNull());
     }
 
-    /** Null yoki bo'sh bo'lsa — roldan default. Expense/import uchun INVESTOR tanlanmaydi. */
+    /** Null yoki bo'sh bo'lsa — roldan default. INVESTOR faqat SUPER_ADMIN / DIRECTOR uchun. */
     public static CashSource resolve(CashSource requested) {
         CustomUserDetails user = currentDetails();
         if (requested == null) {
             return canSpendFromVault(user) ? CashSource.VAULT : CashSource.OPERATIONAL;
         }
-        if (requested == CashSource.INVESTOR) {
-            throw new BadRequestException("Investor kassasi faqat investordan kirim uchun");
+        if (requested == CashSource.INVESTOR && !canUseInvestorCash(user)) {
+            throw new ForbiddenException("Investor kassasidan faqat direktor yozishi mumkin");
         }
         if (requested == CashSource.VAULT && !canSpendFromVault(user)) {
             throw new ForbiddenException("Rahbar kassasidan faqat admin yoki direktor yozishi mumkin");

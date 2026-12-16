@@ -46,6 +46,7 @@ public interface TableName {
     String IMPORT_EXPENSE_ALLOCATION = "import_expense_allocations";
     String IMPORT_EXPENSE_TYPE = "import_expense_types";
     String INVESTOR_INCOME = "investor_incomes";
+    String INVESTOR_CASH_RELEASES = "investor_cash_releases";
     String COMPANY_DETAIL = "company_detail";
     String DEBT_NOTIFICATION_HISTORY = "debt_notification_history";
     String TELEGRAM_USERS = "telegram_users";
@@ -69,6 +70,7 @@ public interface TableName {
     String EXCHANGE_RATES = "exchange_rates";
     String COMPANY_FX_RATES = "company_fx_rates";
     String CASH_HANDOVERS = "cash_handovers";
+    String CASH_CONVERSIONS = "cash_conversions";
     String MATERIAL_ISSUES = "material_issues";
     String MATERIAL_ISSUE_ITEMS = "material_issue_items";
     String FINISHED_GOODS_RECEIPTS = "finished_goods_receipts";

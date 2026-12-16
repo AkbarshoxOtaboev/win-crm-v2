@@ -7,6 +7,8 @@ export interface InvestorIncome {
   investorName: string
   incomeDate: string
   amount: number
+  releasedAmount?: number
+  remainingAmount?: number
   paymentTypeId?: number | null
   paymentTypeName?: string | null
   currency?: CurrencyCode

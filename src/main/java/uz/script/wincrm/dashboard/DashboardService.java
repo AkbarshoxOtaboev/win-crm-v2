@@ -61,9 +61,11 @@ public interface DashboardService {
     List<CashBalanceResponse> fetchCashBalances(LocalDate fromDate, LocalDate toDate);
 
     /**
-     * Xorijiy valyutadagi buyurtmalarga kelgan to'lovlar bo'yicha kurs farqi (so'mda).
+     * Kurs farqi (so'mda).
+     * {@code source = CLIENT} — mijoz to'lovlari (buyurtma kursi vs to'lov kursi).
+     * {@code source = SUPPLIER} — yetkazuvchi to'lovlari (MB kursi vs to'lov kursi).
      */
-    FxDifferenceResponse fetchFxDifference(LocalDate fromDate, LocalDate toDate);
+    FxDifferenceResponse fetchFxDifference(LocalDate fromDate, LocalDate toDate, String source);
 
     /**
      * Sotilgan tovarlardan foyda (bekor qilinmagan buyurtmalar, buyurtma sanasi bo'yicha):

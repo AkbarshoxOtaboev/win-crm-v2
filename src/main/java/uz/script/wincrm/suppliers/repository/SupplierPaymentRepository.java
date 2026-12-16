@@ -44,4 +44,15 @@ public interface SupplierPaymentRepository extends
             where sp.supplier.id = :supplierId
             """)
     List<Currency> findDebtCurrenciesBySupplierId(@Param("supplierId") Long supplierId);
+
+    /** Xorijiy valyutadagi qarzni yopgan yetkazuvchi to'lovlari — kurs farqi hisoboti. */
+    @Query("""
+            SELECT sp FROM SupplierPayment sp
+            LEFT JOIN FETCH sp.supplier
+            WHERE coalesce(sp.debtCurrency, sp.currency) <> uz.script.wincrm.currency.Currency.UZS
+              AND sp.paidDate BETWEEN :fromDate AND :toDate
+            ORDER BY sp.paidDate ASC, sp.id ASC
+            """)
+    List<SupplierPayment> findForeignDebtPaymentsInRange(@Param("fromDate") LocalDateTime fromDate,
+                                                         @Param("toDate") LocalDateTime toDate);
 }

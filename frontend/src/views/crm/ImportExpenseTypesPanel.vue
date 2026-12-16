@@ -18,7 +18,7 @@
           <tr class="border-b border-gray-100 dark:border-gray-800">
             <th class="th">#</th>
             <th class="th">{{ t('common.name') }}</th>
-            <th class="th">{{ t('expenses.importTypeVisibility') }}</th>
+            <th class="th">{{ t('expenses.importTypeActive') }}</th>
             <th class="th text-right">{{ t('common.actions') }}</th>
           </tr>
         </thead>
@@ -34,13 +34,18 @@
             <td class="td">
               <button
                 type="button"
-                class="vis-toggle"
+                class="sw"
                 :class="{ on: row.visible !== false }"
+                role="switch"
+                :aria-checked="row.visible !== false"
                 :disabled="writeBlocked || togglingId === row.id"
-                :title="row.visible !== false ? t('expenses.importTypeVisible') : t('expenses.importTypeHidden')"
+                :title="row.visible !== false ? t('expenses.importTypeActiveOn') : t('expenses.importTypeActiveOff')"
                 @click="onToggleVisible(row)"
               >
-                {{ row.visible !== false ? t('expenses.importTypeVisible') : t('expenses.importTypeHidden') }}
+                <span class="sw-knob" />
+                <span class="sw-label">
+                  {{ row.visible !== false ? t('expenses.importTypeActiveOn') : t('expenses.importTypeActiveOff') }}
+                </span>
               </button>
             </td>
             <td class="td text-right">
@@ -67,7 +72,7 @@
           </label>
           <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
             <input v-model="form.visible" type="checkbox" class="rounded border-gray-300" />
-            {{ t('expenses.importTypeVisibleInModal') }}
+            {{ t('expenses.importTypeActiveInModal') }}
           </label>
           <div class="flex justify-end gap-2 pt-1">
             <button type="button" class="ghost" :disabled="saving" @click="modal = false">{{ t('common.cancel') }}</button>
@@ -189,11 +194,31 @@ onMounted(load)
 .overlay { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.4); padding: 1rem; }
 .modal { width: 100%; max-width: 26rem; border-radius: 1rem; background: #fff; padding: 1.25rem; }
 .title { font-size: 1.05rem; font-weight: 600; color: #101828; }
-.code { margin-left: 0.4rem; border-radius: 9999px; background: #f2f4f7; padding: 0.1rem 0.45rem; font-size: 0.7rem; font-weight: 600; color: #667085; }
-.vis-toggle { border-radius: 9999px; padding: 0.2rem 0.65rem; font-size: 0.75rem; font-weight: 600; background: #f2f4f7; color: #667085; }
-.vis-toggle.on { background: #ecfdf3; color: #027a48; }
+.code { margin-inline-start: 0.4rem; border-radius: 9999px; background: #f2f4f7; padding: 0.1rem 0.45rem; font-size: 0.7rem; font-weight: 600; color: #667085; }
+.sw {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  border: none; background: transparent; padding: 0; cursor: pointer;
+}
+.sw:disabled { opacity: 0.55; cursor: not-allowed; }
+.sw-knob {
+  position: relative; width: 2.5rem; height: 1.4rem; border-radius: 9999px;
+  background: #d0d5dd; transition: background 0.15s ease; flex-shrink: 0;
+}
+.sw-knob::after {
+  content: ''; position: absolute; top: 0.15rem; inset-inline-start: 0.15rem;
+  width: 1.1rem; height: 1.1rem; border-radius: 9999px; background: #fff;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 12%); transition: transform 0.15s ease;
+}
+.sw.on .sw-knob { background: #12b76a; }
+.sw.on .sw-knob::after { transform: translateX(1.1rem); }
+:global(html[dir='rtl']) .sw.on .sw-knob::after { transform: translateX(-1.1rem); }
+.sw-label { font-size: 0.75rem; font-weight: 600; color: #667085; }
+.sw.on .sw-label { color: #027a48; }
 .dark .td, .dark .lbl, .dark .title { color: #e5e7eb; }
 .dark .field, .dark .ghost, .dark .modal { background: #1d2939; border-color: #344054; color: #e5e7eb; }
-.dark .code, .dark .vis-toggle { background: rgb(255 255 255 / 8%); color: #98a2b3; }
-.dark .vis-toggle.on { background: rgb(18 183 106 / 18%); color: #6ce9a6; }
+.dark .code { background: rgb(255 255 255 / 8%); color: #98a2b3; }
+.dark .sw-knob { background: #344054; }
+.dark .sw.on .sw-knob { background: #12b76a; }
+.dark .sw-label { color: #98a2b3; }
+.dark .sw.on .sw-label { color: #6ce9a6; }
 </style>

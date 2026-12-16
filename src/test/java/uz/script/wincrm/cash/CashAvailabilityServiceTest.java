@@ -5,7 +5,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import uz.script.wincrm.cash.repository.CashConversionRepository;
 import uz.script.wincrm.cash.repository.CashHandoverRepository;
+import uz.script.wincrm.cash.repository.InvestorCashReleaseRepository;
 import uz.script.wincrm.cash.repository.InvestorIncomeRepository;
 import uz.script.wincrm.cash.service.CashAvailabilityService;
 import uz.script.wincrm.currency.Currency;
@@ -37,6 +39,8 @@ class CashAvailabilityServiceTest {
     @Mock ExpenseRepository expenseRepository;
     @Mock ImportExpenseRepository importExpenseRepository;
     @Mock InvestorIncomeRepository investorIncomeRepository;
+    @Mock InvestorCashReleaseRepository investorCashReleaseRepository;
+    @Mock CashConversionRepository cashConversionRepository;
     @Mock PaymentTypeRepository paymentTypeRepository;
 
     @InjectMocks CashAvailabilityService service;

@@ -17,7 +17,7 @@ export interface ExpenseCategoryPayload {
   description?: string
 }
 
-export type CashSource = 'OPERATIONAL' | 'VAULT'
+export type CashSource = 'OPERATIONAL' | 'VAULT' | 'INVESTOR'
 
 export interface Expense {
   id: number

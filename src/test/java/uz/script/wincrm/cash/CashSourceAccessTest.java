@@ -4,7 +4,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import uz.script.wincrm.exceptions.BadRequestException;
 import uz.script.wincrm.exceptions.ForbiddenException;
 import uz.script.wincrm.roles.Role;
 import uz.script.wincrm.security.CustomUserDetails;
@@ -45,9 +44,15 @@ class CashSourceAccessTest {
     }
 
     @Test
-    void investorCashRejectedForExpenseResolve() {
+    void directorCanUseInvestor() {
         authenticate(userWithRole("DIRECTOR"));
-        assertThrows(BadRequestException.class, () -> CashSourceAccess.resolve(CashSource.INVESTOR));
+        assertEquals(CashSource.INVESTOR, CashSourceAccess.resolve(CashSource.INVESTOR));
+    }
+
+    @Test
+    void cashierCannotUseInvestor() {
+        authenticate(userWithRole("CASHIER"));
+        assertThrows(ForbiddenException.class, () -> CashSourceAccess.resolve(CashSource.INVESTOR));
     }
 
     private static User userWithRole(String roleName) {

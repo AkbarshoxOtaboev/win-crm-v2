@@ -5,7 +5,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uz.script.wincrm.cash.CashHandoverStatus;
 import uz.script.wincrm.cash.CashSource;
+import uz.script.wincrm.cash.repository.CashConversionRepository;
 import uz.script.wincrm.cash.repository.CashHandoverRepository;
+import uz.script.wincrm.cash.repository.InvestorCashReleaseRepository;
 import uz.script.wincrm.cash.repository.InvestorIncomeRepository;
 import uz.script.wincrm.cash.response.CashAvailableResponse;
 import uz.script.wincrm.currency.Currency;
@@ -30,7 +32,7 @@ import java.util.Map;
  * <ul>
  *   <li>OPERATIONAL = mijoz kirimi − topshirish(PENDING+ACCEPTED) − operatsion chiqimlar</li>
  *   <li>VAULT = ACCEPTED topshirish − rahbar chiqimlari</li>
- *   <li>INVESTOR = investordan kirimlar</li>
+ *   <li>INVESTOR = investordan kirimlar − kassaga o'tkazmalar − chiqimlar</li>
  * </ul>
  * PENDING topshirilgan pul hech qayerdan sarflanmaydi. Kassa minusga tushmasligi kerak.
  */
@@ -49,6 +51,8 @@ public class CashAvailabilityService {
     private final ExpenseRepository expenseRepository;
     private final ImportExpenseRepository importExpenseRepository;
     private final InvestorIncomeRepository investorIncomeRepository;
+    private final InvestorCashReleaseRepository investorCashReleaseRepository;
+    private final CashConversionRepository cashConversionRepository;
     private final PaymentTypeRepository paymentTypeRepository;
 
     @Transactional(readOnly = true)
@@ -151,6 +155,8 @@ public class CashAvailabilityService {
         add(result, cashHandoverRepository.sumByType(fromDate, toDate, RESERVED), BigDecimal.ONE.negate());
         add(result, expenseRepository.sumCashByType(fromDate, toDate, CashSource.OPERATIONAL), BigDecimal.ONE.negate());
         add(result, importExpenseRepository.sumCashByType(fromDate, toDate, CashSource.OPERATIONAL), BigDecimal.ONE.negate());
+        add(result, investorCashReleaseRepository.sumToByType(fromDate, toDate, CashSource.OPERATIONAL), BigDecimal.ONE);
+        addConversions(result, fromDate, toDate, CashSource.OPERATIONAL);
         return result;
     }
 
@@ -161,16 +167,33 @@ public class CashAvailabilityService {
                 CashSource.VAULT), BigDecimal.ONE.negate());
         add(result, expenseRepository.sumCashByType(fromDate, toDate, CashSource.VAULT), BigDecimal.ONE.negate());
         add(result, importExpenseRepository.sumCashByType(fromDate, toDate, CashSource.VAULT), BigDecimal.ONE.negate());
+        add(result, investorCashReleaseRepository.sumToByType(fromDate, toDate, CashSource.VAULT), BigDecimal.ONE);
+        addConversions(result, fromDate, toDate, CashSource.VAULT);
         return result;
     }
 
     private Map<String, BigDecimal> investorNet(LocalDate fromDate, LocalDate toDate) {
         Map<String, BigDecimal> result = new HashMap<>();
         add(result, investorIncomeRepository.sumCashByType(fromDate, toDate), BigDecimal.ONE);
+        add(result, investorCashReleaseRepository.sumFromInvestorByType(fromDate, toDate), BigDecimal.ONE.negate());
+        add(result, supplierPaymentRepository.sumCashByType(fromDate.atStartOfDay(), toDate.atStartOfDay(),
+                CashSource.INVESTOR), BigDecimal.ONE.negate());
+        add(result, expenseRepository.sumCashByType(fromDate, toDate, CashSource.INVESTOR), BigDecimal.ONE.negate());
+        add(result, importExpenseRepository.sumCashByType(fromDate, toDate, CashSource.INVESTOR), BigDecimal.ONE.negate());
+        addConversions(result, fromDate, toDate, CashSource.INVESTOR);
         return result;
     }
 
+    /** Konvertatsiya: from kassadan chiqim, to kassaga kirim (cashSource mos bo'lganda). */
+    private void addConversions(Map<String, BigDecimal> result, LocalDate fromDate, LocalDate toDate, CashSource source) {
+        add(result, cashConversionRepository.sumFromByType(fromDate, toDate, source), BigDecimal.ONE.negate());
+        add(result, cashConversionRepository.sumToByType(fromDate, toDate, source), BigDecimal.ONE);
+    }
+
     private static void add(Map<String, BigDecimal> target, List<Object[]> rows, BigDecimal sign) {
+        if (rows == null) {
+            return;
+        }
         for (Object[] row : rows) {
             String key = key((Long) row[0], CurrencyMath.orBase((Currency) row[1]));
             target.merge(key, toDecimal(row[2]).multiply(sign), BigDecimal::add);

@@ -38,6 +38,7 @@ export default {
     kpi: 'KPI',
     cashHandover: 'Kassa topshirish',
     managerCash: 'Kassa',
+    investorIncomes: 'Investor kirimlari',
     profitDashboard: 'Foyda dashboardi',
     discountRules: 'Chegirma qoidalari',
     currency: 'Valyuta',

@@ -28,6 +28,7 @@ import uz.script.wincrm.sale.SaleOrderItem;
 import uz.script.wincrm.sale.repository.SaleOrderItemRepository;
 import uz.script.wincrm.sale.repository.SaleOrderRepository;
 import uz.script.wincrm.stock.service.StockService;
+import uz.script.wincrm.suppliers.SupplierPayment;
 import uz.script.wincrm.suppliers.repository.SupplierPaymentRepository;
 import uz.script.wincrm.utils.Status;
 
@@ -292,8 +293,16 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     @Override
-    public FxDifferenceResponse fetchFxDifference(LocalDate fromDate, LocalDate toDate) {
-        log.info("Fetch FX difference: {} - {}", fromDate, toDate);
+    public FxDifferenceResponse fetchFxDifference(LocalDate fromDate, LocalDate toDate, String source) {
+        String src = source != null ? source.trim().toUpperCase(Locale.ROOT) : "CLIENT";
+        if ("SUPPLIER".equals(src)) {
+            return fetchSupplierFxDifference(fromDate, toDate);
+        }
+        return fetchClientFxDifference(fromDate, toDate);
+    }
+
+    private FxDifferenceResponse fetchClientFxDifference(LocalDate fromDate, LocalDate toDate) {
+        log.info("Fetch FX difference (CLIENT): {} - {}", fromDate, toDate);
 
         LocalDateTime[] range = toDateTimeRange(fromDate, toDate);
         ReportFx fx = ReportFx.of(exchangeRateService, Currency.BASE);
@@ -351,6 +360,69 @@ public class DashboardServiceImpl implements DashboardService {
                 .totalGain(gain)
                 .totalLoss(loss)
                 .unallocatedCount(unallocated)
+                .rows(rows)
+                .build();
+    }
+
+    /**
+     * Yetkazuvchi to'lovlari: qarz valyutasidagi summa MB kursi va to'lov kursida so'mga o'giriladi.
+     * Yuqori to'lov kursi — ko'proq so'm chiqimi = zarar (farq = marketBase - paymentBase).
+     */
+    private FxDifferenceResponse fetchSupplierFxDifference(LocalDate fromDate, LocalDate toDate) {
+        log.info("Fetch FX difference (SUPPLIER): {} - {}", fromDate, toDate);
+
+        LocalDateTime[] range = toDateTimeRange(fromDate, toDate);
+        ReportFx fx = ReportFx.of(exchangeRateService, Currency.BASE);
+
+        List<FxDifferenceResponse.Row> rows = new ArrayList<>();
+        BigDecimal gain = BigDecimal.ZERO;
+        BigDecimal loss = BigDecimal.ZERO;
+
+        for (SupplierPayment sp : supplierPaymentRepository.findForeignDebtPaymentsInRange(range[0], range[1])) {
+            Currency debtCurrency = sp.getDebtCurrency() != null ? sp.getDebtCurrency() : sp.getCurrency();
+            if (debtCurrency == null || debtCurrency.isBase()) {
+                continue;
+            }
+            BigDecimal applied = sp.appliedOrPaid();
+            if (applied == null || applied.signum() == 0) {
+                continue;
+            }
+            LocalDate paidDay = sp.getPaidDate() != null ? sp.getPaidDate().toLocalDate() : fromDate;
+            BigDecimal marketRate = fx.rate(debtCurrency, paidDay);
+            BigDecimal paymentRate = sp.getExchangeRate() != null && sp.getExchangeRate().signum() > 0
+                    ? sp.getExchangeRate()
+                    : marketRate;
+            BigDecimal marketBase = applied.multiply(marketRate).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal paymentBase = applied.multiply(paymentRate).setScale(2, RoundingMode.HALF_UP);
+            // Chiqim: to'lov kursi bozoridan yuqori bo'lsa zarar
+            BigDecimal difference = marketBase.subtract(paymentBase);
+            if (difference.signum() > 0) {
+                gain = gain.add(difference);
+            } else {
+                loss = loss.add(difference);
+            }
+            rows.add(FxDifferenceResponse.Row.builder()
+                    .paymentId(sp.getId())
+                    .paymentDate(sp.getPaidDate())
+                    .supplierId(sp.getSupplier() != null ? sp.getSupplier().getId() : null)
+                    .supplierName(sp.getSupplier() != null ? sp.getSupplier().getName() : null)
+                    .debtCurrency(debtCurrency)
+                    .appliedAmount(applied)
+                    .paidAmount(sp.getPaidSumm())
+                    .paidCurrency(sp.getCurrency())
+                    .orderRate(marketRate)
+                    .paymentRate(paymentRate)
+                    .orderBase(marketBase)
+                    .paymentBase(paymentBase)
+                    .difference(difference)
+                    .build());
+        }
+
+        return FxDifferenceResponse.builder()
+                .totalDifference(gain.add(loss))
+                .totalGain(gain)
+                .totalLoss(loss)
+                .unallocatedCount(0)
                 .rows(rows)
                 .build();
     }

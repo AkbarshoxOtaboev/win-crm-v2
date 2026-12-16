@@ -27,13 +27,22 @@
             </button>
           </div>
           <button
-            v-if="canManageInvestor"
+            v-if="canConvertCash"
             type="button"
             class="btn btn-with-icon"
-            @click="openInvestorModal"
+            @click="openConversionModal"
           >
-            <Plus class="h-4 w-4" />
-            {{ t('managerCash.investorIncome') }}
+            <ArrowLeftRight class="h-4 w-4" />
+            {{ t('managerCash.conversion') }}
+          </button>
+          <button
+            v-if="cardOrder.length > 0"
+            type="button"
+            class="ghost-btn"
+            :title="t('managerCash.resetOrder')"
+            @click="resetCardOrder"
+          >
+            {{ t('managerCash.resetOrder') }}
           </button>
           <button
             type="button"
@@ -47,36 +56,50 @@
         </div>
       </div>
       <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">{{ poolHint }}</p>
-      <p v-if="investorSuccess" class="mb-3 text-xs text-success-600 dark:text-success-400">{{ investorSuccess }}</p>
+      <p class="mb-3 text-xs text-gray-400 dark:text-gray-500">{{ t('managerCash.reorderHint') }}</p>
 
       <div v-if="cashError" class="err mb-3">{{ cashError }}</div>
-      <div v-else-if="cashLoading && displayCash.length === 0" class="empty">{{ t('common.loading') }}</div>
-      <div v-else-if="displayCash.length === 0 && currencyTotals.length === 0" class="empty">
+      <div v-else-if="cashLoading && orderedCash.length === 0" class="empty">{{ t('common.loading') }}</div>
+      <div v-else-if="orderedCash.length === 0 && currencyTotals.length === 0" class="empty">
         {{ t('managerCash.empty') }}
       </div>
       <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <div
-          v-for="c in displayCash"
-          :key="c.paymentTypeId"
-          class="kassa-card"
-          :class="[`tone-${cashKind(c)}`, { negative: poolAmount(c) < 0 }]"
+        <draggable
+          v-model="orderedCash"
+          item-key="paymentTypeId"
+          handle=".card-drag-handle"
+          class="contents"
+          :animation="180"
+          @end="persistCardOrder"
         >
-          <span class="flex items-start justify-between gap-2">
-            <span class="kassa-icon"><component :is="cashIcon(c)" class="h-5 w-5" /></span>
-            <span class="cur-badge" :class="c.currency === 'USD' ? 'usd' : 'uzs'">
-              {{ c.currency === 'USD' ? '$' : t('expenses.uzs') }}
-            </span>
-          </span>
-          <span class="mt-3 block truncate text-sm text-gray-500 dark:text-gray-400">{{ c.paymentTypeName }}</span>
-          <span class="kassa-amount">{{ moneyIn(poolAmount(c), c.currency, t('common.currency')) }}</span>
-          <span v-if="cashPool === 'ALL'" class="pool-split">
-            {{ t('managerCash.operational') }}: {{ moneyIn(opsOf(c), c.currency, t('common.currency')) }}
-            · {{ t('managerCash.vault') }}: {{ moneyIn(vaultOf(c), c.currency, t('common.currency')) }}
-            <template v-if="Math.abs(investorOf(c)) > 1e-9">
-              · {{ t('managerCash.investor') }}: {{ moneyIn(investorOf(c), c.currency, t('common.currency')) }}
-            </template>
-          </span>
-        </div>
+          <template #item="{ element: c }">
+            <div
+              class="kassa-card"
+              :class="[`tone-${cashKind(c)}`, { negative: poolAmount(c) < 0 }]"
+            >
+              <span class="flex items-start justify-between gap-2">
+                <span class="flex items-center gap-1.5">
+                  <button type="button" class="card-drag-handle" :title="t('managerCash.dragCard')">
+                    <GripVertical class="h-4 w-4" />
+                  </button>
+                  <span class="kassa-icon"><component :is="cashIcon(c)" class="h-5 w-5" /></span>
+                </span>
+                <span class="cur-badge" :class="c.currency === 'USD' ? 'usd' : 'uzs'">
+                  {{ c.currency === 'USD' ? '$' : t('expenses.uzs') }}
+                </span>
+              </span>
+              <span class="mt-3 block truncate text-sm text-gray-500 dark:text-gray-400">{{ c.paymentTypeName }}</span>
+              <span class="kassa-amount">{{ moneyIn(poolAmount(c), c.currency, t('common.currency')) }}</span>
+              <span v-if="cashPool === 'ALL'" class="pool-split">
+                {{ t('managerCash.operational') }}: {{ moneyIn(opsOf(c), c.currency, t('common.currency')) }}
+                · {{ t('managerCash.vault') }}: {{ moneyIn(vaultOf(c), c.currency, t('common.currency')) }}
+                <template v-if="Math.abs(investorOf(c)) > 1e-9">
+                  · {{ t('managerCash.investor') }}: {{ moneyIn(investorOf(c), c.currency, t('common.currency')) }}
+                </template>
+              </span>
+            </div>
+          </template>
+        </draggable>
         <div
           v-for="tot in currencyTotals"
           :key="tot.currency"
@@ -95,69 +118,37 @@
       </div>
     </section>
 
-    <div v-if="canManageInvestor" class="card mb-5">
-      <div class="head">
-        <div>
-          <h3 class="title">{{ t('managerCash.investorList') }}</h3>
-          <p class="sub">{{ t('managerCash.investorHint') }}</p>
-        </div>
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div class="tabs-bar">
+        <button
+          v-for="item in historyTabs"
+          :key="item.key"
+          type="button"
+          class="tab-pill"
+          :class="{ active: historyTab === item.key }"
+          @click="historyTab = item.key"
+        >
+          {{ item.label }}
+        </button>
       </div>
-      <div v-if="investorError" class="err mx-5 mt-4">{{ investorError }}</div>
-      <div class="overflow-x-auto">
-        <table class="min-w-full">
-          <thead>
-            <tr class="border-b border-gray-100 dark:border-gray-800">
-              <th class="th">#</th>
-              <th class="th">{{ t('common.date') }}</th>
-              <th class="th">{{ t('managerCash.investorName') }}</th>
-              <th class="th">{{ t('managerCash.cashbox') }}</th>
-              <th class="th text-end">{{ t('common.amount') }}</th>
-              <th class="th">{{ t('managerCash.investorNote') }}</th>
-              <th class="th text-end">{{ t('common.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-if="investorLoading"><td colspan="7" class="empty">{{ t('common.loading') }}</td></tr>
-            <tr v-else-if="investorIncomes.length === 0"><td colspan="7" class="empty">{{ t('managerCash.investorEmpty') }}</td></tr>
-            <tr v-for="row in investorIncomes" :key="row.id" class="border-b border-gray-100 dark:border-gray-800">
-              <td class="td text-gray-400">{{ row.id }}</td>
-              <td class="td">{{ formatDate(row.incomeDate) }}</td>
-              <td class="td font-medium text-gray-800 dark:text-white/90">{{ row.investorName }}</td>
-              <td class="td">
-                {{ row.paymentTypeName || '—' }}
-                <span v-if="row.currency" class="cur-badge" :class="row.currency === 'USD' ? 'usd' : 'uzs'">{{ row.currency }}</span>
-              </td>
-              <td class="td text-end font-semibold text-emerald-600 dark:text-emerald-400">
-                {{ moneyIn(row.amount, row.currency || 'UZS', t('common.currency')) }}
-              </td>
-              <td class="td">{{ row.note || '—' }}</td>
-              <td class="td text-end">
-                <RowActions :edit="false" @delete="onInvestorDelete(row)" />
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="lbl">
+          {{ t('common.from') }}
+          <DateField v-model="fromDate" class="field" />
+        </label>
+        <label class="lbl">
+          {{ t('common.to') }}
+          <DateField v-model="toDate" class="field" />
+        </label>
+        <DateRangePresets v-model:start="fromDate" v-model:end="toDate" />
       </div>
     </div>
 
-    <div class="card mb-5">
+    <div v-show="historyTab === 'balances'" class="card mb-5">
       <div class="head">
         <div>
           <h3 class="title">{{ t('managerCash.periodBalances') }}</h3>
           <p class="sub">{{ t('managerCash.periodBalancesHint') }}</p>
-        </div>
-      </div>
-      <div class="filters">
-        <div class="flex flex-wrap items-end gap-3">
-          <label class="lbl">
-            {{ t('common.from') }}
-            <DateField v-model="fromDate" class="field" />
-          </label>
-          <label class="lbl">
-            {{ t('common.to') }}
-            <DateField v-model="toDate" class="field" />
-          </label>
-          <DateRangePresets v-model:start="fromDate" v-model:end="toDate" />
         </div>
       </div>
       <div v-if="balancesError" class="err mx-5 mt-4">{{ balancesError }}</div>
@@ -206,7 +197,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div v-show="historyTab === 'handovers'" class="card mb-5">
       <div class="head">
         <div>
           <h3 class="title">{{ t('managerCash.historyTitle') }}</h3>
@@ -252,119 +243,211 @@
       </div>
     </div>
 
-    <div v-if="investorModal" class="overlay">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="investor-modal-title">
+    <div v-show="historyTab === 'conversions'" class="card mb-5">
+      <div class="head">
+        <div>
+          <h3 class="title">{{ t('managerCash.conversionHistory') }}</h3>
+          <p class="sub">{{ t('managerCash.conversionHistoryHint') }}</p>
+        </div>
+      </div>
+      <div v-if="conversionError" class="err mx-5 mt-4">{{ conversionError }}</div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full">
+          <thead>
+            <tr class="border-b border-gray-100 dark:border-gray-800">
+              <th class="th">#</th>
+              <th class="th">{{ t('common.date') }}</th>
+              <th class="th">{{ t('managerCash.conversionBy') }}</th>
+              <th class="th">{{ t('managerCash.conversionFrom') }}</th>
+              <th class="th">{{ t('managerCash.conversionTo') }}</th>
+              <th class="th text-end">{{ t('fxDifference.paymentRate') }}</th>
+              <th class="th">{{ t('managerCash.conversionReason') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="conversionLoading"><td colspan="7" class="empty">{{ t('common.loading') }}</td></tr>
+            <tr v-else-if="conversions.length === 0">
+              <td colspan="7" class="empty">
+                <p class="font-medium text-gray-600 dark:text-gray-300">{{ t('managerCash.conversionEmpty') }}</p>
+                <p class="mt-1 text-xs text-gray-400">{{ t('managerCash.conversionEmptyHint') }}</p>
+              </td>
+            </tr>
+            <tr v-for="row in conversions" :key="row.id" class="border-b border-gray-100 dark:border-gray-800">
+              <td class="td text-gray-400">{{ row.id }}</td>
+              <td class="td">{{ formatDate(row.conversionDate) }}</td>
+              <td class="td">{{ row.createdByName || '—' }}</td>
+              <td class="td">
+                {{ row.fromPaymentTypeName }}
+                <div class="text-xs text-error-600 dark:text-error-400">−{{ moneyIn(row.fromAmount, row.fromCurrency, t('common.currency')) }}</div>
+              </td>
+              <td class="td">
+                {{ row.toPaymentTypeName }}
+                <div class="text-xs text-success-600 dark:text-success-400">+{{ moneyIn(row.toAmount, row.toCurrency, t('common.currency')) }}</div>
+              </td>
+              <td class="td text-end">
+                <template v-if="row.fromCurrency !== row.toCurrency && row.exchangeRate">
+                  {{ formatRate(row.exchangeRate) }}
+                </template>
+                <span v-else class="text-gray-400">—</span>
+              </td>
+              <td class="td">{{ row.reason || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div v-show="historyTab === 'releases'" class="card mb-5">
+      <div class="head">
+        <div>
+          <h3 class="title">{{ t('managerCash.investorReleaseHistory') }}</h3>
+          <p class="sub">{{ t('managerCash.investorReleaseHistoryHint') }}</p>
+        </div>
+      </div>
+      <div v-if="releaseError" class="err mx-5 mt-4">{{ releaseError }}</div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full">
+          <thead>
+            <tr class="border-b border-gray-100 dark:border-gray-800">
+              <th class="th">#</th>
+              <th class="th">{{ t('common.date') }}</th>
+              <th class="th">{{ t('managerCash.conversionBy') }}</th>
+              <th class="th">{{ t('managerCash.investorName') }}</th>
+              <th class="th">{{ t('managerCash.cashbox') }}</th>
+              <th class="th">{{ t('expenses.cashSource') }}</th>
+              <th class="th text-end">{{ t('common.amount') }}</th>
+              <th class="th">{{ t('common.comment') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="releaseLoading"><td colspan="8" class="empty">{{ t('common.loading') }}</td></tr>
+            <tr v-else-if="releases.length === 0"><td colspan="8" class="empty">{{ t('managerCash.investorReleaseEmpty') }}</td></tr>
+            <tr v-for="row in releases" :key="row.id" class="border-b border-gray-100 dark:border-gray-800">
+              <td class="td text-gray-400">{{ row.id }}</td>
+              <td class="td">{{ formatDate(row.releaseDate) }}</td>
+              <td class="td">{{ row.createdByName || '—' }}</td>
+              <td class="td font-medium text-gray-800 dark:text-white/90">{{ row.investorName || '—' }}</td>
+              <td class="td">
+                {{ row.paymentTypeName || '—' }}
+                <span class="cur-badge" :class="row.currency === 'USD' ? 'usd' : 'uzs'">{{ row.currency }}</span>
+              </td>
+              <td class="td">
+                {{ row.targetCashSource === 'VAULT' ? t('managerCash.vault') : t('managerCash.operational') }}
+              </td>
+              <td class="td text-end font-semibold text-emerald-600 dark:text-emerald-400">
+                +{{ moneyIn(row.amount, row.currency || 'UZS', t('common.currency')) }}
+              </td>
+              <td class="td">{{ row.note || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div v-if="conversionModal" class="overlay">
+      <div class="modal" role="dialog" aria-modal="true">
         <div class="mb-5 flex items-start justify-between gap-3">
           <div class="flex items-start gap-3">
-            <span class="modal-badge"><Landmark class="h-5 w-5" /></span>
+            <span class="modal-badge"><ArrowLeftRight class="h-5 w-5" /></span>
             <div>
-              <h3 id="investor-modal-title" class="title">{{ t('managerCash.investorIncome') }}</h3>
-              <p class="sub">{{ t('managerCash.investorHint') }}</p>
+              <h3 class="title">{{ t('managerCash.conversion') }}</h3>
+              <p class="sub">{{ t('managerCash.conversionHint') }}</p>
             </div>
           </div>
-          <button type="button" class="close-btn" :aria-label="t('common.close')" @click="investorModal = false">
+          <button type="button" class="close-btn" :aria-label="t('common.close')" @click="conversionModal = false">
             <X class="h-5 w-5" />
           </button>
         </div>
-        <div v-if="investorFormError" class="err mb-3">{{ investorFormError }}</div>
-        <form class="space-y-4" @submit.prevent="onInvestorSubmit">
-          <div>
-            <label for="investor-name" class="lbl-form">{{ t('managerCash.investorName') }} <span class="req">*</span></label>
-            <input
-              id="investor-name"
-              v-model="investorForm.investorName"
-              required
-              maxlength="200"
-              class="field field-form"
-              :placeholder="t('managerCash.investorName')"
-            />
-          </div>
-
-          <div>
-            <span class="lbl-form">{{ t('expenses.currencyLabel') }} <span class="req">*</span></span>
-            <div class="cur-switch" role="radiogroup" :aria-label="t('expenses.currencyLabel')">
+        <div v-if="conversionFormError" class="err mb-3">{{ conversionFormError }}</div>
+        <form class="space-y-4" @submit.prevent="onConversionSubmit">
+          <div v-if="auth.isElevated">
+            <span class="lbl-form">{{ t('expenses.cashSource') }} <span class="req">*</span></span>
+            <div class="cur-switch" role="radiogroup">
               <button
-                v-for="c in CURRENCIES"
-                :key="c"
                 type="button"
-                role="radio"
                 class="cur-switch-btn"
-                :class="{ active: investorForm.currency === c }"
-                :aria-checked="investorForm.currency === c"
-                @click="setInvestorCurrency(c)"
+                :class="{ active: conversionForm.cashSource === 'OPERATIONAL' }"
+                @click="conversionForm.cashSource = 'OPERATIONAL'"
               >
-                <component :is="c === 'USD' ? DollarSign : Coins" class="h-4 w-4" />
-                {{ c === 'USD' ? t('expenses.usd') : t('expenses.uzs') }}
+                {{ t('managerCash.operational') }}
               </button>
-            </div>
-          </div>
-
-          <div>
-            <span class="lbl-form">{{ t('managerCash.cashbox') }} <span class="req">*</span></span>
-            <p v-if="investorCashOptions.length === 0" class="hint-box">{{ t('expenses.noCashbox') }}</p>
-            <div v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
-                v-for="c in investorCashOptions"
-                :key="c.paymentTypeId"
                 type="button"
-                class="cash-card"
-                :class="{ active: investorForm.paymentTypeId === c.paymentTypeId }"
-                @click="investorForm.paymentTypeId = c.paymentTypeId"
+                class="cur-switch-btn"
+                :class="{ active: conversionForm.cashSource === 'VAULT' }"
+                @click="conversionForm.cashSource = 'VAULT'"
               >
-                <span class="cash-icon"><component :is="cashIcon(c)" class="h-4 w-4" /></span>
-                <span class="min-w-0 text-start">
-                  <span class="block truncate text-sm font-medium">{{ c.paymentTypeName }}</span>
-                  <span class="cash-balance">
-                    {{ moneyIn(investorOf(c), c.currency, t('common.currency')) }}
-                  </span>
-                </span>
-                <CheckCircle2
-                  v-if="investorForm.paymentTypeId === c.paymentTypeId"
-                  class="ms-auto h-4 w-4 shrink-0 text-brand-500"
-                />
+                {{ t('managerCash.vault') }}
               </button>
             </div>
           </div>
-
+          <div>
+            <span class="lbl-form">{{ t('managerCash.conversionFrom') }} <span class="req">*</span></span>
+            <select v-model.number="conversionForm.fromPaymentTypeId" class="field field-form" required>
+              <option :value="0" disabled>{{ t('managerCash.selectCashbox') }}</option>
+              <option v-for="c in cash" :key="`from-${c.paymentTypeId}`" :value="c.paymentTypeId">
+                {{ c.paymentTypeName }} ({{ moneyIn(sourceAmount(c), c.currency, t('common.currency')) }})
+              </option>
+            </select>
+          </div>
+          <div>
+            <span class="lbl-form">{{ t('managerCash.conversionTo') }} <span class="req">*</span></span>
+            <select v-model.number="conversionForm.toPaymentTypeId" class="field field-form" required>
+              <option :value="0" disabled>{{ t('managerCash.selectCashbox') }}</option>
+              <option
+                v-for="c in cash.filter((x) => x.paymentTypeId !== conversionForm.fromPaymentTypeId)"
+                :key="`to-${c.paymentTypeId}`"
+                :value="c.paymentTypeId"
+              >
+                {{ c.paymentTypeName }} ({{ c.currency }})
+              </option>
+            </select>
+          </div>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label for="investor-amount" class="lbl-form">{{ t('common.amount') }} <span class="req">*</span></label>
+              <label class="lbl-form">{{ t('common.amount') }} <span class="req">*</span></label>
               <div class="relative">
                 <input
-                  id="investor-amount"
-                  v-model="investorAmountText"
+                  v-model="conversionAmountText"
                   type="text"
                   inputmode="decimal"
                   required
                   class="field field-form field-with-suffix"
-                  :placeholder="t('expenses.amountPlaceholder')"
-                  @input="onInvestorAmountInput"
+                  @input="onConversionAmountInput"
                 />
-                <span class="field-suffix">{{ investorForm.currency === 'USD' ? '$' : t('common.currency') }}</span>
+                <span class="field-suffix">{{ fromCash?.currency === 'USD' ? '$' : t('common.currency') }}</span>
               </div>
             </div>
             <div>
-              <label for="investor-date" class="lbl-form">{{ t('common.date') }} <span class="req">*</span></label>
-              <DateField id="investor-date" v-model="investorForm.incomeDate" required class="field field-form" />
+              <label class="lbl-form">{{ t('common.date') }} <span class="req">*</span></label>
+              <DateField v-model="conversionForm.conversionDate" required class="field field-form" />
             </div>
           </div>
-
-          <div>
-            <label for="investor-note" class="lbl-form">{{ t('managerCash.investorNote') }}</label>
+          <div v-if="needsConversionRate">
+            <label class="lbl-form">{{ t('fxDifference.paymentRate') }} <span class="req">*</span></label>
             <input
-              id="investor-note"
-              v-model="investorForm.note"
-              maxlength="500"
+              v-model.number="conversionForm.exchangeRate"
+              type="number"
+              min="0.0001"
+              step="0.01"
+              required
               class="field field-form"
-              :placeholder="t('managerCash.investorNote')"
+              :placeholder="t('managerCash.ratePlaceholder')"
             />
+            <p v-if="computedToAmount != null" class="mt-1 text-xs text-gray-500">
+              {{ t('managerCash.conversionReceive') }}:
+              {{ moneyIn(computedToAmount, toCash?.currency || 'UZS', t('common.currency')) }}
+            </p>
           </div>
-
+          <div>
+            <label class="lbl-form">{{ t('managerCash.conversionReason') }} <span class="req">*</span></label>
+            <input v-model="conversionForm.reason" required maxlength="500" class="field field-form" />
+          </div>
           <div class="flex justify-end gap-2 pt-1">
-            <button type="button" class="ghost" @click="investorModal = false">{{ t('common.cancel') }}</button>
-            <button type="submit" class="btn btn-with-icon" :disabled="investorSaving || !canSubmitInvestor">
+            <button type="button" class="ghost" @click="conversionModal = false">{{ t('common.cancel') }}</button>
+            <button type="submit" class="btn btn-with-icon" :disabled="conversionSaving || !canSubmitConversion">
               <Check class="h-4 w-4" />
-              {{ investorSaving ? t('common.saving') : t('common.save') }}
+              {{ conversionSaving ? t('common.saving') : t('common.save') }}
             </button>
           </div>
         </form>
@@ -377,25 +460,30 @@
 import DateField from '@/components/crm/DateField.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, CheckCircle2, Coins, DollarSign, Landmark, Plus, RefreshCw, X } from 'lucide-vue-next'
+import { ArrowLeftRight, Check, Coins, DollarSign, GripVertical, Landmark, RefreshCw, X } from 'lucide-vue-next'
+import draggable from 'vuedraggable'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
 import DateRangePresets from '@/components/crm/DateRangePresets.vue'
-import RowActions from '@/components/crm/RowActions.vue'
-import { fetchCashAvailable, type CashAvailable } from '@/api/expenses'
+import { fetchCashAvailable, type CashAvailable, type CashSource } from '@/api/expenses'
 import { fetchCashHandovers, type CashHandover } from '@/api/cashHandovers'
 import { fetchCashBalances, type CashBalance } from '@/api/dashboard'
 import {
-  createInvestorIncome,
-  deleteInvestorIncome,
-  fetchInvestorIncomes,
-  type InvestorIncome,
-} from '@/api/investorIncomes'
+  createCashConversion,
+  fetchCashConversions,
+  type CashConversion,
+} from '@/api/cashConversions'
+import {
+  fetchInvestorCashReleases,
+  type InvestorCashRelease,
+} from '@/api/investorCashReleases'
 import { formatApiError } from '@/api/http'
 import { formatAmountInput, formatDate } from '@/utils/format'
-import { CURRENCIES, moneyIn, type CurrencyCode } from '@/utils/currency'
+import { CURRENCIES, formatRate, moneyIn, type CurrencyCode } from '@/utils/currency'
 import { paymentTypeIcon } from '@/utils/paymentTypeIcons'
 import { useAuthStore } from '@/stores/auth'
+
+const CARD_ORDER_KEY = 'win-crm:kassa-card-order'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -404,9 +492,25 @@ const POOLS = ['OPERATIONAL', 'VAULT', 'INVESTOR', 'ALL'] as const
 type CashPool = (typeof POOLS)[number]
 const cashPool = ref<CashPool>('VAULT')
 
-const canManageInvestor = computed(
+const canConvertCash = computed(
   () => auth.hasRole('SUPER_ADMIN') || auth.hasRole('DIRECTOR'),
 )
+
+type HistoryTab = 'balances' | 'handovers' | 'conversions' | 'releases'
+const historyTab = ref<HistoryTab>('balances')
+const historyTabs = computed(() => {
+  const items: { key: HistoryTab; label: string }[] = [
+    { key: 'balances', label: t('managerCash.tabBalances') },
+    { key: 'handovers', label: t('managerCash.tabHandovers') },
+  ]
+  if (canConvertCash.value) {
+    items.push(
+      { key: 'conversions', label: t('managerCash.tabConversions') },
+      { key: 'releases', label: t('managerCash.tabReleases') },
+    )
+  }
+  return items
+})
 
 function poolLabelKey(mode: CashPool) {
   if (mode === 'OPERATIONAL') return 'operational'
@@ -427,24 +531,28 @@ const history = ref<CashHandover[]>([])
 const historyLoading = ref(false)
 const historyError = ref<string | null>(null)
 
-const investorIncomes = ref<InvestorIncome[]>([])
-const investorLoading = ref(false)
-const investorError = ref<string | null>(null)
-const investorSuccess = ref<string | null>(null)
-let investorSuccessTimer: ReturnType<typeof setTimeout> | undefined
-
-const investorModal = ref(false)
-const investorSaving = ref(false)
-const investorFormError = ref<string | null>(null)
-const investorAmountText = ref('')
-const investorForm = reactive({
-  investorName: '',
-  incomeDate: '',
-  amount: null as number | null,
-  currency: 'UZS' as CurrencyCode,
-  paymentTypeId: 0,
-  note: '',
+const conversions = ref<CashConversion[]>([])
+const conversionLoading = ref(false)
+const conversionError = ref<string | null>(null)
+const releases = ref<InvestorCashRelease[]>([])
+const releaseLoading = ref(false)
+const releaseError = ref<string | null>(null)
+const conversionModal = ref(false)
+const conversionSaving = ref(false)
+const conversionFormError = ref<string | null>(null)
+const conversionAmountText = ref('')
+const conversionForm = reactive({
+  fromPaymentTypeId: 0,
+  toPaymentTypeId: 0,
+  fromAmount: null as number | null,
+  exchangeRate: null as number | null,
+  reason: '',
+  conversionDate: '',
+  cashSource: 'OPERATIONAL' as CashSource,
 })
+
+const cardOrder = ref<number[]>(loadCardOrder())
+const orderedCash = ref<CashAvailable[]>([])
 
 function monthStart() {
   const d = new Date()
@@ -475,6 +583,11 @@ function poolAmount(c: CashAvailable) {
   if (cashPool.value === 'INVESTOR') return investorOf(c)
   return opsOf(c) + vaultOf(c) + investorOf(c)
 }
+function sourceAmount(c: CashAvailable) {
+  if (conversionForm.cashSource === 'VAULT') return vaultOf(c)
+  if (conversionForm.cashSource === 'INVESTOR') return investorOf(c)
+  return opsOf(c)
+}
 
 const poolHint = computed(() => {
   if (cashPool.value === 'OPERATIONAL') return t('managerCash.operationalHint')
@@ -482,12 +595,6 @@ const poolHint = computed(() => {
   if (cashPool.value === 'INVESTOR') return t('managerCash.investorHint')
   return t('managerCash.allHint')
 })
-
-const displayCash = computed(() =>
-  cash.value
-    .filter((c) => Math.abs(poolAmount(c)) > 1e-9)
-    .sort((a, b) => poolAmount(b) - poolAmount(a)),
-)
 
 const currencyTotals = computed(() =>
   CURRENCIES.map((currency) => {
@@ -501,17 +608,71 @@ const currencyTotals = computed(() =>
   }).filter((tot) => tot.count > 0 || Math.abs(tot.amount) > 1e-9),
 )
 
-const investorCashOptions = computed(() =>
-  cash.value.filter((c) => c.currency === investorForm.currency),
+const fromCash = computed(() => cash.value.find((c) => c.paymentTypeId === conversionForm.fromPaymentTypeId))
+const toCash = computed(() => cash.value.find((c) => c.paymentTypeId === conversionForm.toPaymentTypeId))
+const needsConversionRate = computed(
+  () => !!fromCash.value && !!toCash.value && fromCash.value.currency !== toCash.value.currency,
+)
+const computedToAmount = computed(() => {
+  const amount = Number(conversionForm.fromAmount || 0)
+  const rate = Number(conversionForm.exchangeRate || 0)
+  if (!needsConversionRate.value) return amount > 0 ? amount : null
+  if (amount <= 0 || rate <= 0 || !fromCash.value || !toCash.value) return null
+  if (fromCash.value.currency === 'UZS' && toCash.value.currency === 'USD') {
+    return Math.round((amount / rate) * 100) / 100
+  }
+  if (fromCash.value.currency === 'USD' && toCash.value.currency === 'UZS') {
+    return Math.round(amount * rate * 100) / 100
+  }
+  return null
+})
+const canSubmitConversion = computed(
+  () =>
+    conversionForm.fromPaymentTypeId > 0 &&
+    conversionForm.toPaymentTypeId > 0 &&
+    conversionForm.fromPaymentTypeId !== conversionForm.toPaymentTypeId &&
+    Number(conversionForm.fromAmount || 0) > 0 &&
+    !!conversionForm.conversionDate &&
+    !!conversionForm.reason.trim() &&
+    (!needsConversionRate.value || Number(conversionForm.exchangeRate || 0) > 0),
 )
 
-const canSubmitInvestor = computed(
-  () =>
-    !!investorForm.investorName.trim() &&
-    investorForm.paymentTypeId > 0 &&
-    Number(investorForm.amount || 0) > 0 &&
-    !!investorForm.incomeDate,
-)
+function loadCardOrder(): number[] {
+  try {
+    const raw = localStorage.getItem(CARD_ORDER_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.map(Number).filter((n) => Number.isFinite(n)) : []
+  } catch {
+    return []
+  }
+}
+
+function persistCardOrder() {
+  cardOrder.value = orderedCash.value.map((c) => c.paymentTypeId)
+  localStorage.setItem(CARD_ORDER_KEY, JSON.stringify(cardOrder.value))
+}
+
+function resetCardOrder() {
+  cardOrder.value = []
+  localStorage.removeItem(CARD_ORDER_KEY)
+  syncOrderedCash()
+}
+
+function syncOrderedCash() {
+  const visible = cash.value.filter((c) => Math.abs(poolAmount(c)) > 1e-9)
+  if (cardOrder.value.length === 0) {
+    orderedCash.value = visible.slice().sort((a, b) => poolAmount(b) - poolAmount(a))
+    return
+  }
+  const rank = new Map(cardOrder.value.map((id, i) => [id, i]))
+  orderedCash.value = visible.slice().sort((a, b) => {
+    const ra = rank.has(a.paymentTypeId) ? rank.get(a.paymentTypeId)! : 9999
+    const rb = rank.has(b.paymentTypeId) ? rank.get(b.paymentTypeId)! : 9999
+    if (ra !== rb) return ra - rb
+    return poolAmount(b) - poolAmount(a)
+  })
+}
 
 function cashKind(c: CashAvailable) {
   if (c.paymentTypeIcon) return c.paymentTypeIcon.toLowerCase()
@@ -561,68 +722,49 @@ const balanceTotals = computed(() => {
   return [...map.values()]
 })
 
-function setInvestorCurrency(c: CurrencyCode) {
-  investorForm.currency = c
-  const options = cash.value.filter((x) => x.currency === c)
-  if (!options.some((x) => x.paymentTypeId === investorForm.paymentTypeId)) {
-    investorForm.paymentTypeId = options[0]?.paymentTypeId || 0
-  }
-}
-
-function onInvestorAmountInput(e: Event) {
+function onConversionAmountInput(e: Event) {
   const el = e.target as HTMLInputElement
   const { text, value } = formatAmountInput(el.value)
-  investorAmountText.value = text
+  conversionAmountText.value = text
   el.value = text
-  investorForm.amount = value > 0 ? value : null
+  conversionForm.fromAmount = value > 0 ? value : null
 }
 
-function openInvestorModal() {
-  investorFormError.value = null
-  investorForm.investorName = ''
-  investorForm.incomeDate = today()
-  investorForm.amount = null
-  investorForm.currency = 'UZS'
-  investorForm.note = ''
-  investorAmountText.value = ''
-  const options = cash.value.filter((c) => c.currency === 'UZS')
-  investorForm.paymentTypeId = options[0]?.paymentTypeId || 0
-  investorModal.value = true
+function openConversionModal() {
+  conversionFormError.value = null
+  conversionForm.fromPaymentTypeId = cash.value[0]?.paymentTypeId || 0
+  conversionForm.toPaymentTypeId =
+    cash.value.find((c) => c.paymentTypeId !== conversionForm.fromPaymentTypeId)?.paymentTypeId || 0
+  conversionForm.fromAmount = null
+  conversionForm.exchangeRate = null
+  conversionForm.reason = ''
+  conversionForm.conversionDate = today()
+  conversionForm.cashSource = cashPool.value === 'VAULT' ? 'VAULT' : 'OPERATIONAL'
+  conversionAmountText.value = ''
+  conversionModal.value = true
 }
 
-async function onInvestorSubmit() {
-  if (!canSubmitInvestor.value) return
-  investorSaving.value = true
-  investorFormError.value = null
+async function onConversionSubmit() {
+  if (!canSubmitConversion.value) return
+  conversionSaving.value = true
+  conversionFormError.value = null
   try {
-    await createInvestorIncome({
-      investorName: investorForm.investorName.trim(),
-      incomeDate: investorForm.incomeDate,
-      amount: Number(investorForm.amount),
-      paymentTypeId: investorForm.paymentTypeId,
-      note: investorForm.note.trim() || undefined,
+    await createCashConversion({
+      fromPaymentTypeId: conversionForm.fromPaymentTypeId,
+      toPaymentTypeId: conversionForm.toPaymentTypeId,
+      fromAmount: Number(conversionForm.fromAmount),
+      toAmount: computedToAmount.value ?? undefined,
+      exchangeRate: needsConversionRate.value ? Number(conversionForm.exchangeRate) : undefined,
+      reason: conversionForm.reason.trim(),
+      conversionDate: conversionForm.conversionDate,
+      cashSource: conversionForm.cashSource,
     })
-    investorModal.value = false
-    investorSuccess.value = t('managerCash.investorSaved')
-    if (investorSuccessTimer) clearTimeout(investorSuccessTimer)
-    investorSuccessTimer = setTimeout(() => {
-      investorSuccess.value = null
-    }, 4000)
-    await Promise.all([loadCash(), loadInvestorIncomes()])
+    conversionModal.value = false
+    await Promise.all([loadCash(), loadConversions()])
   } catch (e) {
-    investorFormError.value = formatApiError(e)
+    conversionFormError.value = formatApiError(e)
   } finally {
-    investorSaving.value = false
-  }
-}
-
-async function onInvestorDelete(row: InvestorIncome) {
-  if (!confirm(t('common.deleteConfirmNamed', { name: row.investorName }))) return
-  try {
-    await deleteInvestorIncome(row.id)
-    await Promise.all([loadCash(), loadInvestorIncomes()])
-  } catch (e) {
-    investorError.value = formatApiError(e)
+    conversionSaving.value = false
   }
 }
 
@@ -638,37 +780,65 @@ async function loadCash() {
       vaultAvailable: Number(c.vaultAvailable ?? 0),
       investorAvailable: Number(c.investorAvailable ?? 0),
     }))
+    syncOrderedCash()
   } catch (e) {
     cashError.value = formatApiError(e)
     cash.value = []
+    orderedCash.value = []
   } finally {
     cashLoading.value = false
   }
 }
 
-async function loadInvestorIncomes() {
-  if (!canManageInvestor.value) {
-    investorIncomes.value = []
+async function loadConversions() {
+  if (!canConvertCash.value) {
+    conversions.value = []
     return
   }
   if (!fromDate.value || !toDate.value || fromDate.value > toDate.value) return
-  investorLoading.value = true
-  investorError.value = null
+  conversionLoading.value = true
+  conversionError.value = null
   try {
-    const res = await fetchInvestorIncomes({
+    const res = await fetchCashConversions({
       startDate: fromDate.value,
       endDate: toDate.value,
     })
-    investorIncomes.value = (res.data || []).slice().sort((a, b) => {
-      const ta = a.incomeDate || a.createdAt || ''
-      const tb = b.incomeDate || b.createdAt || ''
+    conversions.value = (res.data || []).slice().sort((a, b) => {
+      const ta = a.conversionDate || a.createdAt || ''
+      const tb = b.conversionDate || b.createdAt || ''
       return tb.localeCompare(ta) || b.id - a.id
     })
   } catch (e) {
-    investorError.value = formatApiError(e)
-    investorIncomes.value = []
+    conversionError.value = formatApiError(e)
+    conversions.value = []
   } finally {
-    investorLoading.value = false
+    conversionLoading.value = false
+  }
+}
+
+async function loadReleases() {
+  if (!canConvertCash.value) {
+    releases.value = []
+    return
+  }
+  if (!fromDate.value || !toDate.value || fromDate.value > toDate.value) return
+  releaseLoading.value = true
+  releaseError.value = null
+  try {
+    const res = await fetchInvestorCashReleases({
+      startDate: fromDate.value,
+      endDate: toDate.value,
+    })
+    releases.value = (res.data || []).slice().sort((a, b) => {
+      const ta = a.releaseDate || a.createdAt || ''
+      const tb = b.releaseDate || b.createdAt || ''
+      return tb.localeCompare(ta) || b.id - a.id
+    })
+  } catch (e) {
+    releaseError.value = formatApiError(e)
+    releases.value = []
+  } finally {
+    releaseLoading.value = false
   }
 }
 
@@ -710,12 +880,14 @@ async function loadHistory() {
 }
 
 async function onPeriodChange() {
-  await Promise.all([loadBalances(), loadHistory(), loadInvestorIncomes()])
+  await Promise.all([loadBalances(), loadHistory(), loadConversions(), loadReleases()])
 }
 
 async function reload() {
-  await Promise.all([loadCash(), loadBalances(), loadHistory(), loadInvestorIncomes()])
+  await Promise.all([loadCash(), loadBalances(), loadHistory(), loadConversions(), loadReleases()])
 }
+
+watch(cashPool, () => syncOrderedCash())
 
 watch([fromDate, toDate], ([from, to]) => {
   if (from && to && from <= to) void onPeriodChange()
@@ -728,6 +900,27 @@ onMounted(() => {
 
 <style scoped>
 .card { border-radius: 1rem; border: 1px solid #e5e7eb; background: #fff; }
+.tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border-radius: 0.85rem;
+  background: #f3f4f6;
+  padding: 0.35rem;
+}
+.tab-pill {
+  border-radius: 0.6rem;
+  padding: 0.5rem 0.85rem;
+  font-size: 0.8125rem;
+  color: #6b7280;
+  white-space: nowrap;
+}
+.tab-pill.active {
+  background: #fff;
+  color: #1f2937;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.25rem 1.25rem 1rem; border-bottom: 1px solid #f3f4f6; }
 .title { font-size: 1.125rem; font-weight: 600; color: #1f2937; }
 .sub { margin-top: 0.25rem; font-size: 0.875rem; color: #6b7280; }
@@ -746,6 +939,10 @@ onMounted(() => {
 .icon-btn { display: inline-flex; height: 2.5rem; width: 2.5rem; align-items: center; justify-content: center; border-radius: 0.5rem; border: 1px solid #d1d5db; color: #667085; background: transparent; }
 .icon-btn:hover:not(:disabled) { background: #f9fafb; color: #344054; }
 .icon-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.ghost-btn { height: 2.5rem; border-radius: 0.5rem; border: 1px solid #d1d5db; padding: 0 0.85rem; font-size: 0.8rem; font-weight: 500; color: #667085; background: transparent; }
+.card-drag-handle { display: inline-flex; align-items: center; justify-content: center; color: #98a2b3; cursor: grab; padding: 0.15rem; border-radius: 0.35rem; }
+.card-drag-handle:active { cursor: grabbing; }
+.card-drag-handle:hover { color: #667085; background: #f2f4f7; }
 .btn { display: inline-flex; height: 2.5rem; align-items: center; justify-content: center; border-radius: 0.5rem; background: #465fff; padding: 0 1rem; font-size: 0.875rem; font-weight: 500; color: #fff; }
 .btn:disabled { cursor: not-allowed; opacity: 0.6; }
 .btn-with-icon { gap: 0.4rem; }
@@ -794,6 +991,8 @@ onMounted(() => {
 .cur-badge.usd { background: #eff8ff; color: #175cd3; }
 
 .dark .card { border-color: #1f2937; background: rgb(255 255 255 / 3%); }
+.dark .tabs-bar { background: #111827; }
+.dark .tab-pill.active { background: #1f2937; color: #fff; }
 .dark .head, .dark .filters { border-color: #1f2937; }
 .dark .title { color: rgba(255, 255, 255, 0.9); }
 .dark .sub, .dark .lbl { color: #98a2b3; }

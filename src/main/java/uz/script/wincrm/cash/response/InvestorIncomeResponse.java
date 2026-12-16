@@ -19,6 +19,10 @@ public class InvestorIncomeResponse {
     private String investorName;
     private LocalDate incomeDate;
     private BigDecimal amount;
+    /** Shu kirimdan kassaga o'tkazilgan jami. */
+    private BigDecimal releasedAmount;
+    /** amount - releasedAmount. */
+    private BigDecimal remainingAmount;
     private Long paymentTypeId;
     private String paymentTypeName;
     private Currency currency;

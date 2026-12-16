@@ -35,6 +35,7 @@ export default {
     kpi: 'KPI',
     cashHandover: 'Сдача кассы',
     managerCash: 'Касса',
+    investorIncomes: 'Приходы инвесторов',
     profitDashboard: 'Дашборд прибыли',
     paymentsList: 'Список платежей',
     paymentsDashboard: 'Дашборд выручки',

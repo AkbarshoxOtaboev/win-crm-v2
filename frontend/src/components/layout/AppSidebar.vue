@@ -489,6 +489,9 @@ const rawMenuGroups = computed<MenuGroup[]>(() => {
     items: [
       ...(auth.isElevated ? [{ icon: ChartLine, name: t('nav.profitDashboard'), path: '/finance/profit' }] : []),
       ...(auth.isElevated ? [{ icon: Landmark, name: t('nav.managerCash'), path: '/finance/cash' }] : []),
+      ...(auth.hasRole('SUPER_ADMIN') || auth.hasRole('DIRECTOR')
+        ? [{ icon: Wallet, name: t('nav.investorIncomes'), path: '/finance/investor-incomes' }]
+        : []),
       { icon: DollarSign, name: t('nav.fxDifference'), path: '/sales/fx-difference', perm: ['DASHBOARD_VIEW'] },
       { icon: Banknote, name: t('nav.currency'), path: '/currency' },
       { icon: HandCoins, name: t('nav.cashHandover'), path: '/cash-handovers', perm: ['CASH_HANDOVER_VIEW'] },

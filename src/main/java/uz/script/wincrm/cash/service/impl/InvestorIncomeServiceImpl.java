@@ -8,6 +8,7 @@ import uz.script.wincrm.audit.Auditable;
 import uz.script.wincrm.cash.CashSource;
 import uz.script.wincrm.cash.InvestorIncome;
 import uz.script.wincrm.cash.dto.InvestorIncomeDTO;
+import uz.script.wincrm.cash.repository.InvestorCashReleaseRepository;
 import uz.script.wincrm.cash.repository.InvestorIncomeRepository;
 import uz.script.wincrm.cash.response.InvestorIncomeResponse;
 import uz.script.wincrm.cash.service.InvestorIncomeService;
@@ -30,6 +31,7 @@ import java.util.List;
 public class InvestorIncomeServiceImpl implements InvestorIncomeService {
 
     private final InvestorIncomeRepository repository;
+    private final InvestorCashReleaseRepository releaseRepository;
     private final PaymentTypeRepository paymentTypeRepository;
     private final ExchangeRateService exchangeRateService;
 
@@ -81,11 +83,22 @@ public class InvestorIncomeServiceImpl implements InvestorIncomeService {
     }
 
     private InvestorIncomeResponse toResponse(InvestorIncome e) {
+        BigDecimal amount = e.getAmount() != null ? e.getAmount() : BigDecimal.ZERO;
+        BigDecimal released = releaseRepository.sumByInvestorIncomeId(e.getId());
+        if (released == null) {
+            released = BigDecimal.ZERO;
+        }
+        BigDecimal remaining = amount.subtract(released);
+        if (remaining.signum() < 0) {
+            remaining = BigDecimal.ZERO;
+        }
         return InvestorIncomeResponse.builder()
                 .id(e.getId())
                 .investorName(e.getInvestorName())
                 .incomeDate(e.getIncomeDate())
-                .amount(e.getAmount())
+                .amount(amount)
+                .releasedAmount(released)
+                .remainingAmount(remaining)
                 .paymentTypeId(e.getPaymentType() != null ? e.getPaymentType().getId() : null)
                 .paymentTypeName(e.getPaymentType() != null ? e.getPaymentType().getName() : null)
                 .currency(CurrencyMath.orBase(e.getCurrency()))

@@ -483,9 +483,6 @@ public class ImportExpenseServiceImpl implements ImportExpenseService {
         if (paymentTypeId == null) {
             throw new BadRequestException("Xarajat qaysi kassadan qilinishini tanlang");
         }
-        if (cashSource == CashSource.INVESTOR) {
-            throw new BadRequestException("Import xarajatini Investor kassasidan yozib bo'lmaydi");
-        }
         PaymentType type = paymentTypeRepository.findById(paymentTypeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment type not found with id: " + paymentTypeId));
         Currency currency = CurrencyMath.orBase(type.getCurrency());

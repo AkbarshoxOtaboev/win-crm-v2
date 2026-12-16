@@ -357,12 +357,14 @@ public class DashboardController {
             @Parameter(description = "Boshlanish sanasi", example = "2026-07-01")
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @Parameter(description = "Tugash sanasi", example = "2026-07-31")
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @Parameter(description = "CLIENT — mijoz to'lovlari; SUPPLIER — yetkazuvchi to'lovlari", example = "CLIENT")
+            @RequestParam(defaultValue = "CLIENT") String source
     ) {
         return ResponseEntity.ok(
                 RestApiResponse.<FxDifferenceResponse>builder()
                         .message("Kurs farqi hisoboti")
-                        .data(service.fetchFxDifference(fromDate, toDate))
+                        .data(service.fetchFxDifference(fromDate, toDate, source))
                         .build()
         );
     }
