@@ -18,6 +18,8 @@ public class StockHistoryMapper {
                 .count(history.getCount())
                 .balanceAfter(history.getBalanceAfter())
                 .comment(history.getComment())
+                .warehouseOrderId(history.getWarehouseOrderId())
+                .saleOrderId(history.getSaleOrderId())
                 .createdAt(history.getCreatedAt())
                 .updatedAt(history.getUpdatedAt())
                 .createdUsername(history.getCreatedUsername())

@@ -392,12 +392,14 @@ public class DashboardController {
             @Parameter(description = "Tugash sanasi", example = "2026-07-31")
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
             @Parameter(description = "Summalar valyutasi", example = "UZS")
-            @RequestParam(defaultValue = "UZS") Currency currency
+            @RequestParam(defaultValue = "UZS") Currency currency,
+            @Parameter(description = "true = faqat shu valyutadagi hujjatlar")
+            @RequestParam(defaultValue = "false") boolean only
     ) {
         return ResponseEntity.ok(
                 RestApiResponse.<ProfitReportResponse>builder()
                         .message("Foyda hisoboti")
-                        .data(service.fetchProfitReport(fromDate, toDate, currency))
+                        .data(service.fetchProfitReport(fromDate, toDate, currency, only))
                         .build()
         );
     }

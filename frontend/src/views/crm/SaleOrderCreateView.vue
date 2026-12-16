@@ -611,7 +611,12 @@
               <template v-if="itemsTotalPackageCount > 0">{{ formatInt(itemsTotalPackageCount) }} {{ t('saleOrderCreate.packageShort') }} · </template>
               {{ formatInt(itemsTotalPieces) }} {{ t('saleOrderCreate.pieceUnit') }}
             </span>
-            <span class="c-area">{{ formatFixed(itemsTotalPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}</span>
+            <span class="c-area">
+              <template v-if="itemsFooterKvm > 0">{{ formatFixed(itemsFooterKvm, 2) }} {{ t('saleOrderCreate.kvUnit') }}</template>
+              <template v-if="itemsFooterKvm > 0 && itemsTotalPackageMeters > 0"> · </template>
+              <template v-if="itemsTotalPackageMeters > 0">{{ formatFixed(itemsTotalPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}</template>
+              <template v-if="!(itemsFooterKvm > 0) && !(itemsTotalPackageMeters > 0)">—</template>
+            </span>
             <span class="c-sum">{{ amt(itemsTotalSum) }}</span>
             <span class="c-weight">{{ itemsTotalWeight > 0 ? `${formatNum(itemsTotalWeight)} ${t('saleOrderCreate.kg')}` : '—' }}</span>
             <span class="c-menu" />
@@ -1802,6 +1807,14 @@ const itemsTotalPackageCount = computed(() =>
 )
 const itemsTotalPackageKvm = computed(() =>
   displayItems.value.reduce((acc, r) => acc + (r.formulaId ? rowArea(r) : 0), 0),
+)
+/** Footer: paket kv.m + oddiy oyna (count = kv.m). */
+const itemsFooterKvm = computed(() =>
+  displayItems.value.reduce((acc, r) => {
+    if (r.formulaId) return acc + rowArea(r)
+    if (r.isWindow) return acc + (Number(r.count) || 0)
+    return acc
+  }, 0),
 )
 const itemsTotalPackageMeters = computed(() =>
   displayItems.value.reduce((acc, r) => acc + (r.formulaId ? Number(r.packageMeters || 0) : 0), 0),

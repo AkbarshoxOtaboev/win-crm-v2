@@ -20,14 +20,26 @@ public interface StockService {
      * pieceCount — dona (WINDOW uchun alohida; null bo'lsa count olinadi).
      */
     default void increaseStock(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal pieceCount) {
-        increaseStock(goodsId, warehouseId, count, pieceCount, null);
+        increaseStock(goodsId, warehouseId, count, pieceCount, null, null, null);
     }
 
     /**
      * unitCost — kirim narxi (1 birlik uchun). null bo'lsa mavjud o'rtacha narx saqlanadi
      * (yangi qoldiq uchun tovarning tannarxi olinadi).
      */
-    void increaseStock(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal pieceCount, BigDecimal unitCost);
+    default void increaseStock(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal pieceCount, BigDecimal unitCost) {
+        increaseStock(goodsId, warehouseId, count, pieceCount, unitCost, null, null);
+    }
+
+    void increaseStock(
+            Long goodsId,
+            Long warehouseId,
+            BigDecimal count,
+            BigDecimal pieceCount,
+            BigDecimal unitCost,
+            Long warehouseOrderId,
+            Long saleOrderId
+    );
 
     default void increaseStock(Long goodsId, Long warehouseId, BigDecimal count) {
         increaseStock(goodsId, warehouseId, count, count);
@@ -47,7 +59,18 @@ public interface StockService {
      */
     java.util.Map<String, BigDecimal> landedUnitCostsByKey();
 
-    void decreaseStock(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal pieceCount);
+    default void decreaseStock(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal pieceCount) {
+        decreaseStock(goodsId, warehouseId, count, pieceCount, null, null);
+    }
+
+    void decreaseStock(
+            Long goodsId,
+            Long warehouseId,
+            BigDecimal count,
+            BigDecimal pieceCount,
+            Long warehouseOrderId,
+            Long saleOrderId
+    );
 
     default void decreaseStock(Long goodsId, Long warehouseId, BigDecimal count) {
         decreaseStock(goodsId, warehouseId, count, null);

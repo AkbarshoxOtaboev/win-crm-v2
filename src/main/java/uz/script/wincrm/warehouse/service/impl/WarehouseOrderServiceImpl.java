@@ -301,7 +301,9 @@ public class WarehouseOrderServiceImpl implements WarehouseOrderService {
                     item.getWarehouse().getId(),
                     item.getCount(),
                     pieces,
-                    order.arrivalUnitBase(item.getPriceCost(), item.getCashPrice()));
+                    order.arrivalUnitBase(item.getPriceCost(), item.getCashPrice()),
+                    order.getId(),
+                    null);
         }
 
         order.setOrderStatus(WarehouseOrderStatus.TRANSFERRED);

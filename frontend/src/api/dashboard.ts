@@ -219,10 +219,9 @@ export interface ProfitReport extends ProfitTotals {
   sellers: ProfitSellerRow[]
 }
 
-export function fetchProfitReport(from: string, to: string, currency: CurrencyCode) {
-  return apiRequest<RestApiResponse<ProfitReport>>(
-    `/api/dashboard/profit?fromDate=${encodeURIComponent(from)}&toDate=${encodeURIComponent(to)}&currency=${currency}`,
-  )
+export function fetchProfitReport(from: string, to: string, currency: CurrencyCode, only?: boolean) {
+  const q = `fromDate=${encodeURIComponent(from)}&toDate=${encodeURIComponent(to)}${currencyQuery(currency, only)}`
+  return apiRequest<RestApiResponse<ProfitReport>>(`/api/dashboard/profit?${q}`)
 }
 
 export function fetchFxDifference(from: string, to: string) {

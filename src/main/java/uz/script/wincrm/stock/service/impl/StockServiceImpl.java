@@ -316,8 +316,15 @@ public class StockServiceImpl implements StockService {
 
     @Override
     @Transactional
-    public void increaseStock(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal pieceCount,
-                              BigDecimal unitCost) {
+    public void increaseStock(
+            Long goodsId,
+            Long warehouseId,
+            BigDecimal count,
+            BigDecimal pieceCount,
+            BigDecimal unitCost,
+            Long warehouseOrderId,
+            Long saleOrderId
+    ) {
         BigDecimal pieces = pieceCount != null ? pieceCount : count;
         Stock stock = stockRepository.findByGoodsIdAndWarehouseId(goodsId, warehouseId)
                 .map(existing -> {
@@ -350,7 +357,11 @@ public class StockServiceImpl implements StockService {
                     return stockRepository.save(newStock);
                 });
 
-        stockHistoryService.recordIn(goodsId, warehouseId, count, stock.getCount(), "Omborga mahsulot kirim qilindi");
+        String comment = warehouseOrderId != null
+                ? "Kirim #" + warehouseOrderId
+                : (saleOrderId != null ? "Sotuv #" + saleOrderId + " qaytarildi" : "Omborga mahsulot kirim qilindi");
+        stockHistoryService.recordIn(
+                goodsId, warehouseId, count, stock.getCount(), comment, warehouseOrderId, saleOrderId);
     }
 
     @Override
@@ -406,7 +417,14 @@ public class StockServiceImpl implements StockService {
 
     @Override
     @Transactional
-    public void decreaseStock(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal pieceCount) {
+    public void decreaseStock(
+            Long goodsId,
+            Long warehouseId,
+            BigDecimal count,
+            BigDecimal pieceCount,
+            Long warehouseOrderId,
+            Long saleOrderId
+    ) {
         Stock stock = stockRepository.findByGoodsIdAndWarehouseId(goodsId, warehouseId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Stock not found for goodsId: " + goodsId + " and warehouseId: " + warehouseId));
@@ -426,7 +444,11 @@ public class StockServiceImpl implements StockService {
         stock.setPieceCount(derived != null ? derived : currentPieces.subtract(piecesDelta));
         stockRepository.save(stock);
 
-        stockHistoryService.recordOut(goodsId, warehouseId, count, stock.getCount(), "Ombordan mahsulot chiqim qilindi");
+        String comment = saleOrderId != null
+                ? "Sotuv #" + saleOrderId
+                : (warehouseOrderId != null ? "Kirim #" + warehouseOrderId + " bekor" : "Ombordan mahsulot chiqim qilindi");
+        stockHistoryService.recordOut(
+                goodsId, warehouseId, count, stock.getCount(), comment, warehouseOrderId, saleOrderId);
     }
 
     private BigDecimal resolvePieceDelta(Stock stock, BigDecimal count, BigDecimal pieceCount) {

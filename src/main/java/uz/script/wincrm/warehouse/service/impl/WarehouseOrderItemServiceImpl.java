@@ -92,7 +92,9 @@ public class WarehouseOrderItemServiceImpl implements WarehouseOrderItemService 
                     dto.getWarehouseId(),
                     dto.getCount(),
                     dto.getPieceCount(),
-                    warehouseOrder.arrivalUnitBase(dto.getPriceCost(), dto.getCashPrice()));
+                    warehouseOrder.arrivalUnitBase(dto.getPriceCost(), dto.getCashPrice()),
+                    warehouseOrder.getId(),
+                    null);
         }
         recalculateOrderTotalSum(warehouseOrder);
 
@@ -228,7 +230,9 @@ public class WarehouseOrderItemServiceImpl implements WarehouseOrderItemService 
 
         // Faqat item avval haqiqatan Stockda hisobga olingan bo'lsa (order TRANSFERRED edi) - eskisini ayiramiz
         if (wasInStock) {
-            stockService.decreaseStock(previousGoodsId, previousWarehouseId, previousCount, previousPieceCount);
+            Long prevOrderId = previousOrder != null ? previousOrder.getId() : warehouseOrder.getId();
+            stockService.decreaseStock(
+                    previousGoodsId, previousWarehouseId, previousCount, previousPieceCount, prevOrderId, null);
         }
        // Faqat item endi tegishli bo'ladigan order TRANSFERRED bo'lsa - yangisini qo'shamiz
         if (willBeInStock) {
@@ -237,7 +241,9 @@ public class WarehouseOrderItemServiceImpl implements WarehouseOrderItemService 
                     dto.getWarehouseId(),
                     dto.getCount(),
                     dto.getPieceCount(),
-                    warehouseOrder.arrivalUnitBase(dto.getPriceCost(), dto.getCashPrice()));
+                    warehouseOrder.arrivalUnitBase(dto.getPriceCost(), dto.getCashPrice()),
+                    warehouseOrder.getId(),
+                    null);
         }
 
         recalculateOrderTotalSum(warehouseOrder);
@@ -273,7 +279,9 @@ public class WarehouseOrderItemServiceImpl implements WarehouseOrderItemService 
                     item.getGoods().getId(),
                     item.getWarehouse().getId(),
                     item.getCount(),
-                    pieces);
+                    pieces,
+                    item.getWarehouseOrder().getId(),
+                    null);
         }
 
         recalculateOrderTotalSum(item.getWarehouseOrder());

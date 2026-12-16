@@ -109,6 +109,8 @@ export function fetchStocksByGoods(goodsId: number) {
   return apiRequest<RestApiResponse<Stock[]>>(`/api/stocks/by-goods/${goodsId}`)
 }
 
+export type StockHistoryStatus = 'IN' | 'OUT'
+
 export interface StockHistory {
   id: number
   goodsId?: number
@@ -116,9 +118,14 @@ export interface StockHistory {
   warehouseId?: number
   warehouseName?: string
   count?: number
+  /** API: IN = kirim, OUT = chiqish */
+  stockStatus?: StockHistoryStatus | string
   type?: string
   movementType?: string
+  balanceAfter?: number
   comment?: string
+  warehouseOrderId?: number | null
+  saleOrderId?: number | null
   createdAt?: string
   createdUsername?: string
 }

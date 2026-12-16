@@ -42,6 +42,7 @@ public class StockHistoryServiceImpl implements StockHistoryService {
         return stockHistoryRepository.findAll()
                 .stream()
                 .map(stockHistoryMapper::toResponse)
+                .sorted((a, b) -> compareCreatedDesc(a.getCreatedAt(), b.getCreatedAt()))
                 .toList();
     }
 
@@ -51,6 +52,7 @@ public class StockHistoryServiceImpl implements StockHistoryService {
         return stockHistoryRepository.findAllByWarehouseId(warehouseId)
                 .stream()
                 .map(stockHistoryMapper::toResponse)
+                .sorted((a, b) -> compareCreatedDesc(a.getCreatedAt(), b.getCreatedAt()))
                 .toList();
     }
 
@@ -60,6 +62,7 @@ public class StockHistoryServiceImpl implements StockHistoryService {
         return stockHistoryRepository.findAllByGoodsId(goodsId)
                 .stream()
                 .map(stockHistoryMapper::toResponse)
+                .sorted((a, b) -> compareCreatedDesc(a.getCreatedAt(), b.getCreatedAt()))
                 .toList();
     }
 
@@ -69,19 +72,43 @@ public class StockHistoryServiceImpl implements StockHistoryService {
         return stockHistoryRepository.findAllByGoodsIdAndWarehouseId(goodsId, warehouseId)
                 .stream()
                 .map(stockHistoryMapper::toResponse)
+                .sorted((a, b) -> compareCreatedDesc(a.getCreatedAt(), b.getCreatedAt()))
                 .toList();
     }
 
-    @Override
-    @Transactional
-    public void recordIn(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal balanceAfter, String comment) {
-        saveHistory(goodsId, warehouseId, count, balanceAfter, StockStatus.IN, comment);
+    private static int compareCreatedDesc(java.time.LocalDateTime a, java.time.LocalDateTime b) {
+        if (a == null && b == null) return 0;
+        if (a == null) return 1;
+        if (b == null) return -1;
+        return b.compareTo(a);
     }
 
     @Override
     @Transactional
-    public void recordOut(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal balanceAfter, String comment) {
-        saveHistory(goodsId, warehouseId, count, balanceAfter, StockStatus.OUT, comment);
+    public void recordIn(
+            Long goodsId,
+            Long warehouseId,
+            BigDecimal count,
+            BigDecimal balanceAfter,
+            String comment,
+            Long warehouseOrderId,
+            Long saleOrderId
+    ) {
+        saveHistory(goodsId, warehouseId, count, balanceAfter, StockStatus.IN, comment, warehouseOrderId, saleOrderId);
+    }
+
+    @Override
+    @Transactional
+    public void recordOut(
+            Long goodsId,
+            Long warehouseId,
+            BigDecimal count,
+            BigDecimal balanceAfter,
+            String comment,
+            Long warehouseOrderId,
+            Long saleOrderId
+    ) {
+        saveHistory(goodsId, warehouseId, count, balanceAfter, StockStatus.OUT, comment, warehouseOrderId, saleOrderId);
     }
 
     private void saveHistory(
@@ -90,7 +117,9 @@ public class StockHistoryServiceImpl implements StockHistoryService {
             BigDecimal count,
             BigDecimal balanceAfter,
             StockStatus stockStatus,
-            String comment
+            String comment,
+            Long warehouseOrderId,
+            Long saleOrderId
     ) {
         Goods goods = goodsRepository.findById(goodsId)
                 .orElseThrow(() -> new EntityNotFoundException("Goods not found with id: " + goodsId));
@@ -104,6 +133,8 @@ public class StockHistoryServiceImpl implements StockHistoryService {
                 .count(count)
                 .balanceAfter(balanceAfter)
                 .comment(comment)
+                .warehouseOrderId(warehouseOrderId)
+                .saleOrderId(saleOrderId)
                 .status(Status.ACTIVE)
                 .build();
 

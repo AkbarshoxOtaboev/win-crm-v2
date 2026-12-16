@@ -42,6 +42,12 @@ public class StockHistoryResponse {
     @Schema(description = "Optional comment or reason for the movement", example = "Warehouse order item #12 kirim qilindi")
     private String comment;
 
+    @Schema(description = "Related warehouse order (kirim) id", example = "12")
+    private Long warehouseOrderId;
+
+    @Schema(description = "Related sale order (sotuv) id", example = "45")
+    private Long saleOrderId;
+
     @Schema(description = "Date and time when the movement was recorded", example = "2026-07-04T09:30:15")
     private LocalDateTime createdAt;
 

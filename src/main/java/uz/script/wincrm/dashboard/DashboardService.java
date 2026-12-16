@@ -68,6 +68,7 @@ public interface DashboardService {
     /**
      * Sotilgan tovarlardan foyda (bekor qilinmagan buyurtmalar, buyurtma sanasi bo'yicha):
      * tushum (chegirmadan keyin, yetkazishsiz) - tannarx; kunlar, mahsulotlar va sotuvchilar kesimida.
+     * {@code only = true} bo'lsa faqat {@code display} valyutasidagi buyurtma/xarajatlar.
      */
-    ProfitReportResponse fetchProfitReport(LocalDate fromDate, LocalDate toDate, Currency display);
+    ProfitReportResponse fetchProfitReport(LocalDate fromDate, LocalDate toDate, Currency display, boolean only);
 }

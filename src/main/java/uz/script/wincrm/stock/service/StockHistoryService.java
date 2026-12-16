@@ -21,11 +21,35 @@ public interface StockHistoryService {
      * Omborga mahsulot kirim qilinganda StockServiceImpl.increaseStock() ichidan chaqiriladi
      * va tarixga IN yozuvi qo'shadi.
      */
-    void recordIn(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal balanceAfter, String comment);
+    default void recordIn(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal balanceAfter, String comment) {
+        recordIn(goodsId, warehouseId, count, balanceAfter, comment, null, null);
+    }
+
+    void recordIn(
+            Long goodsId,
+            Long warehouseId,
+            BigDecimal count,
+            BigDecimal balanceAfter,
+            String comment,
+            Long warehouseOrderId,
+            Long saleOrderId
+    );
 
     /**
      * Ombordan mahsulot chiqim qilinganda StockServiceImpl.decreaseStock() ichidan chaqiriladi
      * va tarixga OUT yozuvi qo'shadi.
      */
-    void recordOut(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal balanceAfter, String comment);
+    default void recordOut(Long goodsId, Long warehouseId, BigDecimal count, BigDecimal balanceAfter, String comment) {
+        recordOut(goodsId, warehouseId, count, balanceAfter, comment, null, null);
+    }
+
+    void recordOut(
+            Long goodsId,
+            Long warehouseId,
+            BigDecimal count,
+            BigDecimal balanceAfter,
+            String comment,
+            Long warehouseOrderId,
+            Long saleOrderId
+    );
 }

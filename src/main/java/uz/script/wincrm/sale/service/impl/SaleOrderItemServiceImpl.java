@@ -135,8 +135,13 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
         // Ombordan mahsulot sotildi -> Stockdan chiqim qilamiz (Stock + StockHistory OUT avtomatik)
         // SERVICE turidagi Goods uchun bu qadam o'tkazib yuboriladi
         if (!isService && !deferredCut) {
-            stockService.decreaseStock(dto.getGoodsId(), dto.getWarehouseId(), dto.getCount(),
-                    sheetPieces(goods, dto.getCount()));
+            stockService.decreaseStock(
+                    dto.getGoodsId(),
+                    dto.getWarehouseId(),
+                    dto.getCount(),
+                    sheetPieces(goods, dto.getCount()),
+                    null,
+                    saleOrder.getId());
         }
 
         log.info("Sale order item created successfully. ID: {}", entity.getId());
@@ -322,7 +327,9 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
         entity = repository.save(entity);
 
         if (stockChanged && newGoods.getType() != Type.SERVICE) {
-            stockService.decreaseStock(newGoods.getId(), warehouseId, newCount, sheetPieces(newGoods, newCount));
+            Long saleOrderId = entity.getSaleOrder() != null ? entity.getSaleOrder().getId() : null;
+            stockService.decreaseStock(
+                    newGoods.getId(), warehouseId, newCount, sheetPieces(newGoods, newCount), null, saleOrderId);
         }
 
         return mapper.toResponse(entity);
@@ -347,7 +354,13 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
             item.setWarehouse(target);
             repository.save(item);
             if (tracked) {
-                stockService.decreaseStock(goods.getId(), target.getId(), item.getCount(), sheetPieces(goods, item.getCount()));
+                stockService.decreaseStock(
+                        goods.getId(),
+                        target.getId(),
+                        item.getCount(),
+                        sheetPieces(goods, item.getCount()),
+                        null,
+                        saleOrderId);
             }
         }
     }
@@ -403,8 +416,15 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
             returnDeferredCut(item);
             return;
         }
-        stockService.increaseStock(goods.getId(), item.getWarehouse().getId(), item.getCount(),
-                sheetPieces(goods, item.getCount()));
+        Long saleOrderId = item.getSaleOrder() != null ? item.getSaleOrder().getId() : null;
+        stockService.increaseStock(
+                goods.getId(),
+                item.getWarehouse().getId(),
+                item.getCount(),
+                sheetPieces(goods, item.getCount()),
+                null,
+                null,
+                saleOrderId);
     }
 
     /** Kesish qatori savdo paytida listdan tushmagan. Optimizatsiya yozgan listlar bo‘lsa, shular qaytadi. */
@@ -423,7 +443,9 @@ public class SaleOrderItemServiceImpl implements SaleOrderItemService {
             BigDecimal kvm = item.getWidth().multiply(item.getHeight())
                     .multiply(BigDecimal.valueOf(row.getQuantity()))
                     .divide(BigDecimal.valueOf(10_000), StockPieces.SCALE, java.math.RoundingMode.HALF_UP);
-            stockService.increaseStock(sheet.getId(), item.getWarehouse().getId(), kvm, sheetPieces(sheet, kvm));
+            Long saleOrderId = item.getSaleOrder() != null ? item.getSaleOrder().getId() : null;
+            stockService.increaseStock(
+                    sheet.getId(), item.getWarehouse().getId(), kvm, sheetPieces(sheet, kvm), null, null, saleOrderId);
         }
     }
 

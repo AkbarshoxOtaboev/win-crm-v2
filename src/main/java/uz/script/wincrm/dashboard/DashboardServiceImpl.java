@@ -377,8 +377,8 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     @Transactional(readOnly = true)
-    public ProfitReportResponse fetchProfitReport(LocalDate fromDate, LocalDate toDate, Currency display) {
-        log.info("Fetch profit report: {} - {} ({})", fromDate, toDate, display);
+    public ProfitReportResponse fetchProfitReport(LocalDate fromDate, LocalDate toDate, Currency display, boolean only) {
+        log.info("Fetch profit report: {} - {} ({}, only={})", fromDate, toDate, display, only);
 
         LocalDateTime[] range = toDateTimeRange(fromDate, toDate);
         ReportFx fx = ReportFx.of(exchangeRateService, display);
@@ -398,6 +398,9 @@ public class DashboardServiceImpl implements DashboardService {
         for (SaleOrder order : orders) {
             LocalDate day = order.getOrderDate().toLocalDate();
             Currency currency = order.currencyOrBase();
+            if (skip(fx, only, currency)) {
+                continue;
+            }
             BigDecimal rate = order.getExchangeRate();
 
             BigDecimal revenue = fx.convert(order.totalSumWithoutDelivery(), currency, rate, day);
@@ -447,11 +450,17 @@ public class DashboardServiceImpl implements DashboardService {
 
         Map<LocalDate, BigDecimal> expensesByDay = new HashMap<>();
         for (Expense e : expenseRepository.findOperatingExpenses(fromDate, toDate)) {
+            if (skip(fx, only, e.getCurrency())) {
+                continue;
+            }
             expensesByDay.merge(e.getExpenseDate(), expenseIn(fx, e), BigDecimal::add);
         }
         // Import boj/yo'l tannarxga (landed) kiritiladi — sof foydadan qayta ayirilmaydi, faqat ko'rsatiladi.
         BigDecimal importInCost = BigDecimal.ZERO;
         for (ImportExpense e : importExpenseRepository.findByExpenseDateBetweenOrderByExpenseDateDescIdDesc(fromDate, toDate)) {
+            if (skip(fx, only, e.getCurrency())) {
+                continue;
+            }
             importInCost = importInCost.add(importIn(fx, e));
         }
         BigDecimal expenses = expensesByDay.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);

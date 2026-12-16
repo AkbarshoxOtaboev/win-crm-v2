@@ -17,7 +17,7 @@
           <DateField v-model="endDate" class="date-input" />
         </label>
         <DateRangePresets v-model:start="startDate" v-model:end="endDate" />
-        <ReportCurrencyToggle :model-value="display" class="ms-auto" @update:model-value="changeCurrency" />
+        <CurrencyScopeToggle :model-value="scope" class="ms-auto" @update:model-value="changeScope" />
         <button type="button" class="icon-btn" :title="t('common.refresh')" :disabled="loading" @click="load">
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
         </button>
@@ -177,7 +177,7 @@ import { computed, onMounted, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AdminLayout from '@/components/layout/AdminLayout.vue'
 import PageBreadcrumb from '@/components/common/PageBreadcrumb.vue'
-import ReportCurrencyToggle from '@/components/crm/ReportCurrencyToggle.vue'
+import CurrencyScopeToggle, { type CurrencyScope } from '@/components/crm/CurrencyScopeToggle.vue'
 import DateRangePresets from '@/components/crm/DateRangePresets.vue'
 import { fetchProfitReport, type ProfitReport } from '@/api/dashboard'
 import { formatApiError } from '@/api/http'
@@ -192,6 +192,27 @@ const { t, locale } = useI18n()
 const { isDarkMode } = useTheme() as { isDarkMode: Ref<boolean> }
 const { display, setDisplay, fmt, compact } = useReportCurrency()
 const chartThemeKey = computed(() => (isDarkMode.value ? 'dark' : 'light'))
+
+const SCOPE_KEY = 'wincrm_profit_currency_scope'
+const scope = ref<CurrencyScope>(restoreScope())
+const only = computed(() => scope.value !== 'ALL')
+
+function restoreScope(): CurrencyScope {
+  const raw = localStorage.getItem(SCOPE_KEY)
+  return raw === 'UZS' || raw === 'USD' ? raw : 'ALL'
+}
+
+function applyScopeCurrency() {
+  const currency: CurrencyCode = scope.value === 'USD' ? 'USD' : 'UZS'
+  if (display.value !== currency) setDisplay(currency)
+}
+
+async function changeScope(next: CurrencyScope) {
+  scope.value = next
+  localStorage.setItem(SCOPE_KEY, next)
+  applyScopeCurrency()
+  await load()
+}
 
 const startDate = ref(localToday().slice(0, 8) + '01')
 const endDate = ref(localToday())
@@ -268,17 +289,12 @@ const chartOptions = computed<ApexOptions>(() => {
   }
 })
 
-function changeCurrency(c: CurrencyCode) {
-  setDisplay(c)
-  void load()
-}
-
 async function load() {
   if (!startDate.value || !endDate.value || startDate.value > endDate.value) return
   loading.value = true
   error.value = null
   try {
-    const res = await fetchProfitReport(startDate.value, endDate.value, display.value)
+    const res = await fetchProfitReport(startDate.value, endDate.value, display.value, only.value)
     report.value = res.data || null
   } catch (e) {
     error.value = formatApiError(e, t('profitDashboard.loadError'))
@@ -293,6 +309,7 @@ watch([startDate, endDate], () => {
 })
 
 onMounted(async () => {
+  applyScopeCurrency()
   await load()
   chartMounted.value = true
 })

@@ -44,4 +44,12 @@ public class StockHistory extends FilialScopedEntity {
     private BigDecimal balanceAfter;
 
     private String comment;
+
+    /** Yetkazib beruvchidan kirim (ombor buyurtmasi). */
+    @Column(name = "warehouse_order_id")
+    private Long warehouseOrderId;
+
+    /** Sotuvdan chiqim (sotuv buyurtmasi). */
+    @Column(name = "sale_order_id")
+    private Long saleOrderId;
 }

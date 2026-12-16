@@ -319,8 +319,10 @@
               {{ formatInt(itemsGlassPieces) }} {{ t('saleOrderCreate.pieceUnit') }}
             </span>
             <span class="c-area">
-              <template v-if="itemsPackageCount > 0">{{ formatFixed(itemsPackageKvm, 2) }} {{ t('saleOrderCreate.kvUnit') }} · </template>
-              {{ formatFixed(itemsPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}
+              <template v-if="itemsFooterKvm > 0">{{ formatFixed(itemsFooterKvm, 2) }} {{ t('saleOrderCreate.kvUnit') }}</template>
+              <template v-if="itemsFooterKvm > 0 && itemsPackageMeters > 0"> · </template>
+              <template v-if="itemsPackageMeters > 0">{{ formatFixed(itemsPackageMeters, 2) }} {{ t('saleOrderCreate.meterUnit') }}</template>
+              <template v-if="!(itemsFooterKvm > 0) && !(itemsPackageMeters > 0)">—</template>
             </span>
             <span class="c-sum">{{ amt(itemsTotal) }}</span>
             <span class="c-weight">{{ itemsWeight > 0 ? formatKg(itemsWeight) : '—' }}</span>
@@ -1114,6 +1116,14 @@ const itemsGlassMoney = computed(() =>
 )
 const itemsPackageCount = computed(() => items.value.reduce((sum, it) => sum + (it.formulaId ? packagePieces(it) : 0), 0))
 const itemsPackageKvm = computed(() => items.value.reduce((sum, it) => sum + (it.formulaId ? packageArea(it) : 0), 0))
+/** Footer: paket kv.m + oddiy oyna (count = kv.m). */
+const itemsFooterKvm = computed(() =>
+  items.value.reduce((sum, it) => {
+    if (it.formulaId) return sum + packageArea(it)
+    if (isWindowGoodsId(it.goodsId)) return sum + (Number(it.count) || 0)
+    return sum
+  }, 0),
+)
 const itemsPackageMeters = computed(() => items.value.reduce((sum, it) => sum + (it.formulaId ? Number(it.packageMeters || 0) : 0), 0))
 const itemsPackageSum = computed(() => items.value.reduce((sum, it) => sum + (it.formulaId ? Number(it.assemblyAmount || 0) : 0), 0))
 const itemsWeight = computed(() => items.value.reduce((sum, it) => sum + Number(it.weightKg || 0), 0))

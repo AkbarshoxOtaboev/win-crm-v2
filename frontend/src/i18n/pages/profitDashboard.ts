@@ -1,6 +1,6 @@
 export default {
   uz: {
-    subtitle: 'Sof foyda: tushum (chegirmadan keyin) minus tannarx va xarajatlar',
+    subtitle: 'Sof foyda: tushum (chegirmadan keyin) minus tannarx va xarajatlar. Sof foyda kassa qoldig‘i emas — sotuv hisobi; kassada naqd boshqa.',
     revenue: 'Tushum',
     revenueHint: '{n} ta buyurtma, chegirmadan keyin',
     cost: 'Tannarx',
@@ -32,7 +32,7 @@ export default {
     loss: 'Zarar',
   },
   ru: {
-    subtitle: 'Чистая прибыль: выручка (после скидки) минус себестоимость и расходы',
+    subtitle: 'Чистая прибыль: выручка (после скидки) минус себестоимость и расходы. Это не остаток кассы — учёт продаж; наличные в кассе считаются отдельно.',
     revenue: 'Выручка',
     revenueHint: '{n} заказов, после скидки',
     cost: 'Себестоимость',
@@ -64,7 +64,7 @@ export default {
     loss: 'Убыток',
   },
   en: {
-    subtitle: 'Net profit: revenue (after discount) minus cost and expenses',
+    subtitle: 'Net profit: revenue (after discount) minus cost and expenses. Net profit is not the cash balance — sales accounting; cash on hand is separate.',
     revenue: 'Revenue',
     revenueHint: '{n} orders, after discount',
     cost: 'Cost',
